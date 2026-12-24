@@ -2,7 +2,7 @@ import type { Graph, FileChange } from "@/api/generated/git";
 import type { Read } from "../resource";
 import { signupChanges, stat, total, vacancyChanges } from "../review-examples";
 
-const [alerts, waitlist, cache, alertsTest, waitlistTest] = vacancyChanges;
+const [page, template, alerts, waitlist, cache, alertsTest, waitlistTest] = vacancyChanges;
 const file = (path: string, old: string[] | null, next: string[]): FileChange => ({
   path,
   status: old ? "modified" : "added",
@@ -13,7 +13,7 @@ const file = (path: string, old: string[] | null, next: string[]): FileChange =>
 const commits: [string, string[], string, string, string, FileChange[]][] = [
   ["4f9c2e1", ["b7d03a8"], "Notify waiting families when a seat opens", "Mina Cho", "2026-12-15T10:42:00Z", [alerts, cache, alertsTest]],
   ["c81e5d2", ["8a2f6b0"], "Ignore retried signups on insert", "Daniel Ortiz", "2026-12-15T09:18:00Z", signupChanges],
-  ["b7d03a8", ["8a2f6b0"], "Add Waitlist.position", "Mina Cho", "2026-12-15T08:05:00Z", [waitlist, waitlistTest]],
+  ["b7d03a8", ["8a2f6b0"], "Add Waitlist.position", "Mina Cho", "2026-12-15T08:05:00Z", [page, template, waitlist, waitlistTest]],
   [
     "e2a9f47",
     ["8a2f6b0"],

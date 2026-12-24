@@ -1,11 +1,37 @@
 import type { FileChange } from "@/api/generated/git";
 import type { Tree } from "./navigation";
+import pageBefore from "./sample-images/status-page-before.webp?inline";
+import pageAfter from "./sample-images/status-page-after.webp?inline";
 
 // One small Kotlin backend, a daycare waitlist, told the same way in every
 // sample: the inbox rows, the reports, the diffs, the runs and the Git graph.
 
+// The page a waiting family sees, before and after feat/vacancy-alerts. Inline,
+// because a report's frame may load nothing and the demo has no image route.
+export const statusPage = { before: pageBefore, after: pageAfter };
+const picture = (blob: string) => ({ blob, size: Math.floor(((blob.length - blob.indexOf(",") - 1) * 3) / 4) });
+
 // feat/vacancy-alerts: opening seats notifies the families at the front.
 export const vacancyChanges: FileChange[] = [
+  {
+    path: "docs/images/status-page.webp",
+    status: "modified",
+    old: null,
+    new: null,
+    oldImage: picture(pageBefore),
+    newImage: picture(pageAfter),
+  },
+  {
+    path: "src/main/resources/templates/status.html",
+    status: "modified",
+    old: ['<section class="card">', "  <b>You are on the waitlist</b>", "  <p>We will call you when a seat opens.</p>", "</section>"],
+    new: [
+      '<section class="card">',
+      '  <p class="place" th:text="${#messages.msg(\'place.\' + place)}">2nd in line</p>',
+      "  <p>We will send you a notice when a seat opens.</p>",
+      "</section>",
+    ],
+  },
   {
     path: "src/main/kotlin/waitlist/VacancyAlerts.kt",
     status: "added",

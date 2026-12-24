@@ -336,7 +336,7 @@ it("organizes review facts and configured tests for quick scanning", async () =>
   render(<Dashboard />);
   fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
   expect(await screen.findByText("Base branch")).toBeDefined();
-  expect(screen.getByText("5 files")).toBeDefined();
+  expect(screen.getByText("7 files")).toBeDefined();
   // A worktree with no run yet lists the configured tests.
   fireEvent.click(screen.getByRole("button", { name: "docs/local-setup" }));
   fireEvent.click(await screen.findByRole("button", { name: /View tests/ }));
@@ -350,7 +350,7 @@ it("opens a filtered review and goes from the report to an inline diff", async (
   fireEvent.change(queue.getByRole("searchbox"), { target: { value: "vacancy" } });
   expect(queue.queryByText("fix/duplicate-signup")).toBeNull();
   fireEvent.click(queue.getByText("feat/vacancy-alerts"));
-  expect(await screen.findByRole("heading", { name: "Notify waiting families when a seat opens" })).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "feat/vacancy-alerts" })).toBeDefined();
   expect(screen.getByRole("list", { name: "Commit history" })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "View changes" }));
   expect(await screen.findByText("src/main/kotlin/waitlist/VacancyAlerts.kt")).toBeDefined();
@@ -419,8 +419,8 @@ it("filters changed files and opens the selected diff after clearing the filter"
   render(<Dashboard />);
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Diff" }));
   const filter = await screen.findByRole("searchbox", { name: "Filter files" });
-  expect(screen.getAllByText("+63")).toHaveLength(1);
-  expect(screen.getByRole("tabpanel").textContent).toContain("+63−1");
+  expect(screen.getAllByText("+65")).toHaveLength(1);
+  expect(screen.getByRole("tabpanel").textContent).toContain("+65−3");
   fireEvent.change(filter, { target: { value: "AlertsTest" } });
   expect(screen.queryByText("src/main/kotlin/waitlist/VacancyAlerts.kt")).toBeNull();
   expect(screen.getByRole("button", { name: "Show src/test/kotlin/waitlist/VacancyAlertsTest.kt" })).toBeDefined();

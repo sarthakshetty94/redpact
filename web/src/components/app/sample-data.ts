@@ -2,6 +2,7 @@ import type { Test } from "@/api/generated/evidence";
 import { diagramUrl } from "./catalog/diagram-example";
 import { graph as exampleGraph, read as readCommit } from "./catalog/git-data";
 import { rows, signupChanges, total, vacancyChanges } from "./review-examples";
+import { signupReport, vacancyReport } from "./sample-reports";
 import type { Workspace } from "./navigation";
 import type { Read, Write } from "./resource";
 
@@ -74,20 +75,6 @@ const logs: Record<string, string> = {
   ].join("\n"),
 };
 
-const vacancySummary = [
-  "Notify waiting families when a seat opens",
-  "",
-  "Opening seats at a daycare now sends a vacancy notice to each family at the front of its waitlist, in the order they joined. The cached seat count is dropped at the same time, so the next read shows the new numbers.",
-  "",
-  "Waitlist.position gives a family its place in line for the status page.",
-].join("\n");
-const signupSummary = [
-  "Ignore retried signups on insert",
-  "",
-  "The legacy client retries a signup when the response is slow, which used to add the family twice. The insert now ignores a second row for the same daycare and family.",
-  "",
-  "A migration clears the placeholder rows the old client left behind.",
-].join("\n");
 const report = (id: string, version: number, branch: string, shas: string[], files: object, verdict: object, text: string) => ({
   id,
   checkoutId: id,
@@ -95,7 +82,7 @@ const report = (id: string, version: number, branch: string, shas: string[], fil
   version,
   versions: Array.from({ length: version }, (_, i) => ({ version: i + 1, submittedAt: "2026-12-" + (14 + i) })),
   facts: { base: "main", branch, commits: shas.map(commit), files, verdict, runId: "run-" + id },
-  summary: { format: "text", text },
+  summary: { format: "html", text },
 });
 
 const draftCommit = { sha: "a13f0d9", message: "Work in progress", author: "Mina Cho", at: "2026-12-15T11:20:00Z", verdict: null };
@@ -123,9 +110,9 @@ const data: Record<string, unknown> = {
     ["4f9c2e1", "b7d03a8"],
     total(vacancyChanges),
     rows[0].verdict!,
-    vacancySummary,
+    vacancyReport,
   ),
-  "reports/signup": report("signup", 1, "fix/duplicate-signup", ["c81e5d2"], total(signupChanges), rows[1].verdict!, signupSummary),
+  "reports/signup": report("signup", 1, "fix/duplicate-signup", ["c81e5d2"], total(signupChanges), rows[1].verdict!, signupReport),
   "checkouts/vacancy/changes": { total: total(vacancyChanges), files: vacancyChanges },
   "checkouts/signup/changes": { total: total(signupChanges), files: signupChanges },
   "checkouts/vacancy/deliveryOptions": { how: "merge", pr: { available: true, reason: "", remote: "git@github.com:acme/waitlist.git" } },

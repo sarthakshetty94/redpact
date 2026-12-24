@@ -1,7 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Changes } from "@/api/generated/git";
 import { App } from "./app";
+import { imageUrl } from "./resource";
 import { appProps } from "./sample";
 
 beforeEach(() => {
@@ -32,6 +34,21 @@ it("starts the demo's stopped services", async () => {
   await write!("checkouts/search/services:start", {});
   expect(await status()).toMatchObject({ services: { mysql: { 3306: expect.any(String) }, redis: { 6379: expect.any(String) } } });
   expect((await status()).stoppedServices).toBeUndefined();
+});
+
+// The report frame's CSP and the static demo both rule out fetching a picture.
+it("carries the demo's pictures inline in the report and the diff", async () => {
+  const { read } = await appProps("mock");
+  const signal = new AbortController().signal;
+  const report = (await read!("reports/vacancy", signal)) as { summary: { format: string; text: string } };
+  expect(report.summary.format).toBe("html");
+  const sources = [...report.summary.text.matchAll(/<img[^>]* src="([^"]*)"/g)].map((m) => m[1]);
+  expect(sources).toHaveLength(2);
+  const { files } = (await read!("checkouts/vacancy/changes", signal)) as Changes;
+  const picture = files.find((file) => file.newImage)!;
+  for (const src of [...sources, imageUrl("0", picture.oldImage!.blob), imageUrl("0", picture.newImage!.blob)]) {
+    expect(src).toMatch(/^data:image\/webp;base64,/);
+  }
 });
 
 it("uses the runtime API outside the demo build", async () => {

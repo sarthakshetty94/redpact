@@ -143,7 +143,7 @@ func (h *handler) localValuesRepo(w http.ResponseWriter, r *http.Request) (strin
 		return "", "", false
 	}
 	id := r.PathValue("repo")
-	for _, c := range h.Checkouts.List() {
+	for _, c := range h.Checkouts.Known() {
 		if c.Repo != "" && c.RepoID == id {
 			return id, c.Repo, true
 		}

@@ -57,9 +57,11 @@ type Files interface {
 // settingsPath is where a repository keeps its settings.
 const settingsPath = ".redpact/settings.json"
 
-// Checkouts lists the known checkouts, most recently updated first.
+// Checkouts lists the known checkouts, most recently updated first. List
+// reads the git of each; Known answers from memory.
 type Checkouts interface {
 	List() []evidence.Checkout
+	Known() []evidence.Checkout
 	Locate(id string) (evidence.Checkout, bool)
 }
 
@@ -145,9 +147,10 @@ func (s *Service) describe(ctx context.Context, c evidence.Checkout, owners map[
 }
 
 // anyCheckout finds a checkout of repository id; only a repository with a
-// known checkout may be read.
+// known checkout may be read. Its branch and verdict are as the last run
+// left them.
 func (s *Service) anyCheckout(id string) (evidence.Checkout, error) {
-	return findCheckout(id, s.checkouts.List())
+	return findCheckout(id, s.checkouts.Known())
 }
 
 func findCheckout(id string, all []evidence.Checkout) (evidence.Checkout, error) {

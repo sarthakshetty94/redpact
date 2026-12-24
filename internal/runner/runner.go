@@ -110,7 +110,7 @@ type Results interface {
 }
 
 // Tester runs tests. Every field is required but Changes, Locals,
-// Services and Results: without Changes every change run becomes a full
+// Services, Results and Containers: without Changes every change run becomes a full
 // run, without Services a test with uses cannot run, and without Results
 // no test has cases.
 type Tester struct {

@@ -270,7 +270,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 		Now:     time.Now,
 		Restart: s.Restart,
 	}
-	apps := baseApps(ctx, home, starter, p.engine, state.bus, stderr)
+	apps := baseApps(home, starter, p.engine, state.bus, stderr)
 	release := background{
 		cleanup:    cleanup,
 		asks:       asks,

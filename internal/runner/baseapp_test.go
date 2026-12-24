@@ -79,6 +79,8 @@ type fakeBaseEngine struct {
 	// remove.
 	down  bool
 	stuck map[string]bool
+	// addr is the engine that answers, and host where its ports are reached.
+	addr, host string
 }
 
 var errEngineDown = errors.New("cannot connect to the Docker daemon")
@@ -87,6 +89,23 @@ func (e *fakeBaseEngine) setDown(down bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.down = down
+}
+
+// moveTo makes another engine answer, one without the containers of this one.
+func (e *fakeBaseEngine) moveTo(addr, host string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.addr, e.host = addr, host
+	clear(e.containers)
+}
+
+func (e *fakeBaseEngine) Address(context.Context) (string, error) {
+	if err := e.reach(); err != nil {
+		return "", err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.addr, nil
 }
 
 // reach fails while the engine is down.
@@ -116,7 +135,7 @@ func (e *fakeBaseEngine) StartIdle(_ context.Context, spec docker.IdleSpec) (str
 	for _, p := range spec.Ports {
 		ports[p] = 50000 + e.next
 	}
-	e.containers[id] = docker.Container{ID: id, Labels: maps.Clone(spec.Labels), State: "running", Ports: ports}
+	e.containers[id] = docker.Container{ID: id, Labels: maps.Clone(spec.Labels), State: "running", Host: cmp.Or(e.host, "localhost"), Ports: ports}
 	return id, nil
 }
 
@@ -288,7 +307,7 @@ func newBaseFixture() baseFixture {
 			return nil
 		},
 		Clock: fixedClock(time.Unix(100, 0).UTC()), Events: f.events,
-		Home: "h1", Dir: "/base", PortHost: "localhost", Poll: time.Millisecond,
+		Home: "h1", Dir: "/base", Poll: time.Millisecond,
 		Go: func(run func()) { run() },
 	}
 	return f
@@ -727,6 +746,31 @@ func TestBaseAppRetriesABuildTheEngineCutShort(t *testing.T) {
 	f.tick()
 	if got, _ := f.apps.Get(ctx, "/wt/feature"); got.State != checkout.BaseAppStateRunning {
 		t.Errorf("after the engine came back: %+v", got)
+	}
+}
+
+// The first engine stops during the build and another one answers from then
+// on, which says nothing about the commit either.
+func TestBaseAppRetriesABuildLostToAnotherEngine(t *testing.T) {
+	f := newBaseFixture()
+	ctx := context.Background()
+	f.engine.moveTo("unix:///first.sock", "")
+	copied := f.apps.Copy
+	f.apps.Copy = func(context.Context, string, string, []string) error {
+		f.engine.moveTo("tcp://build:2375", "build")
+		return errors.New("no such container")
+	}
+	if _, err := f.apps.Start(ctx, "/wt/feature"); err != nil {
+		t.Fatal(err)
+	}
+	f.apps.Copy = copied
+	f.tick()
+	if got, _ := f.apps.Get(ctx, "/wt/feature"); got.State != checkout.BaseAppStateRunning {
+		t.Errorf("after another engine took over: %+v", got)
+	}
+	// The app is reached where that engine publishes its ports.
+	if want := "http://build:50002/health"; !slices.Contains(f.http.gets, want) {
+		t.Errorf("asked %v, want %s", f.http.gets, want)
 	}
 }
 

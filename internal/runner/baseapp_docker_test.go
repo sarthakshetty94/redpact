@@ -71,16 +71,15 @@ func TestBaseAppInDocker(t *testing.T) {
 		Copy: CopyInto(git.CLI{}, func(id string) WorkspaceVolume {
 			return engine.Volume(id, config.WorkspaceDir)
 		}),
-		Deps:     noDeps{},
-		Locals:   &fakeLocals{values: map[string]string{"GREETING": "built"}},
-		Wants:    store.New(home).BaseApps(),
-		Ports:    store.New(home).BaseAppPorts(),
-		HTTP:     PortChecker{},
-		Clock:    fixedClock(time.Unix(0, 0)),
-		Home:     id,
-		Dir:      filepath.Join(home, "base"),
-		PortHost: "127.0.0.1",
-		Go:       func(run func()) { run() },
+		Deps:   noDeps{},
+		Locals: &fakeLocals{values: map[string]string{"GREETING": "built"}},
+		Wants:  store.New(home).BaseApps(),
+		Ports:  store.New(home).BaseAppPorts(),
+		HTTP:   PortChecker{},
+		Clock:  fixedClock(time.Unix(0, 0)),
+		Home:   id,
+		Dir:    filepath.Join(home, "base"),
+		Go:     func(run func()) { run() },
 	}
 	ctx := context.Background()
 	got, err := apps.Start(ctx, repo)

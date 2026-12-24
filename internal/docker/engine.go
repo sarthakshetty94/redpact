@@ -75,6 +75,12 @@ func (d Docker) portHost(ctx context.Context) (string, error) {
 	return host, nil
 }
 
+// Address is the address of the engine d uses, "" when Engine is not set.
+func (d Docker) Address(ctx context.Context) (string, error) {
+	h, err := d.host(ctx)
+	return h.Addr, err
+}
+
 func (d Docker) socket(ctx context.Context) (string, error) {
 	h, err := d.host(ctx)
 	if err != nil {

@@ -88,30 +88,6 @@ func (f *Finder) Configured() Host {
 	return places(f.Env, f.Override)[0].host()
 }
 
-// PortHost is where the engine's published ports are reached. It looks for
-// the engine only when the places it may be found at differ in that, and
-// goes by the first of them when none answers.
-func (f *Finder) PortHost(ctx context.Context) string {
-	var first string
-	for _, c := range places(f.Env, f.Override) {
-		if c.Problem != "" {
-			continue
-		}
-		host, _ := c.host().Published()
-		if first == "" {
-			first = host
-		}
-		if host == first {
-			continue
-		}
-		if h, err := f.Engine(ctx); err == nil {
-			first, _ = h.Published()
-		}
-		break
-	}
-	return first
-}
-
 // Addr is the address of the engine Host finds.
 func (f *Finder) Addr(ctx context.Context) (string, error) {
 	h, err := f.Host(ctx)

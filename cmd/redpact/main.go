@@ -243,7 +243,7 @@ func newServices(home string, engine *docker.Finder) *runner.Services {
 
 // baseApps keeps repositories' apps running at the tip of their base
 // branch, in containers beside the base worktrees.
-func baseApps(ctx context.Context, home string, services *runner.Services, finder *docker.Finder, events evidence.Publisher, log io.Writer) *runner.BaseApps {
+func baseApps(home string, services *runner.Services, finder *docker.Finder, events evidence.Publisher, log io.Writer) *runner.BaseApps {
 	engine := docker.Docker{Engine: finder.Engine}
 	return &runner.BaseApps{
 		Refs:   runner.NewBaseline(git.CLI{}, nil, store.New(home).BaseDir()),
@@ -260,9 +260,7 @@ func baseApps(ctx context.Context, home string, services *runner.Services, finde
 		Events: events,
 		Home:   evidence.RepoID(home),
 		Dir:    store.New(home).BaseDir(),
-		// Read once: an engine at another host shows after a restart.
-		PortHost: finder.PortHost(ctx),
-		Log:      log,
+		Log:    log,
 	}
 }
 

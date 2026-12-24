@@ -151,39 +151,6 @@ func TestFinderEngine(t *testing.T) {
 	}
 }
 
-func TestFinderPortHost(t *testing.T) {
-	remote := map[string]string{"DOCKER_HOST": "tcp://build:2375"}
-	tests := []struct {
-		name      string
-		vars      map[string]string
-		override  string
-		up        string
-		want      string
-		wantPings int
-	}{
-		{name: "only sockets", want: "127.0.0.1"},
-		{name: "docker.host", vars: remote, override: "tcp://10.0.0.5:2375", want: "10.0.0.5"},
-		{name: "DOCKER_HOST answers", vars: remote, up: "tcp://build:2375", want: "build", wantPings: 1},
-		{name: "DOCKER_HOST is dead", vars: remote, up: "unix:///var/run/docker.sock", want: "127.0.0.1", wantPings: 2},
-		{name: "nothing answers yet", vars: remote, want: "build", wantPings: 1 + len(defaults)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pings := 0
-			f := &Finder{Env: fakeEnv(tt.vars, nil), Override: tt.override, Ping: func(_ context.Context, h Host) error {
-				pings++
-				if h.Addr == tt.up {
-					return nil
-				}
-				return errors.New("refused")
-			}}
-			if got := f.PortHost(context.Background()); got != tt.want || pings != tt.wantPings {
-				t.Errorf("PortHost = %q after %d pings, want %q after %d", got, pings, tt.want, tt.wantPings)
-			}
-		})
-	}
-}
-
 func TestFinderConfigured(t *testing.T) {
 	if h := (&Finder{Env: fakeEnv(nil, nil)}).Configured(); h != (Host{}) {
 		t.Errorf("Configured without a setting = %+v", h)

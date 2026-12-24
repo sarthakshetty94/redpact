@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -54,6 +55,9 @@ type BaseAppGit interface {
 
 // BaseAppEngine runs the app's container; docker.Docker is one.
 type BaseAppEngine interface {
+	// Address names the engine in use, which may change when it stops and
+	// another one answers.
+	Address(ctx context.Context) (string, error)
 	EnsureNetwork(ctx context.Context, name string, labels map[string]string) error
 	EnsureVolume(ctx context.Context, name string, labels map[string]string) error
 	StartIdle(ctx context.Context, spec docker.IdleSpec) (string, error)
@@ -110,8 +114,6 @@ type BaseApps struct {
 	Home string
 	// Dir holds one worktree per repository at the commit last prepared.
 	Dir string
-	// PortHost is where published ports are reached.
-	PortHost string
 	// ReadyTimeout bounds how long an app without its own ready.timeout
 	// may take to answer; zero means config.DefaultReadyTimeout.
 	ReadyTimeout time.Duration
@@ -163,8 +165,8 @@ type baseTry struct {
 	state  checkout.BaseAppState
 	detail string
 	cancel context.CancelFunc
-	// offline: it failed while the engine could not be reached, which says
-	// nothing about the commit.
+	// offline: it failed while the engine could not be reached or another
+	// one took its place, which says nothing about the commit.
 	offline bool
 }
 
@@ -330,7 +332,7 @@ func (s *BaseApps) adopt(ctx context.Context, repo string, containers []docker.C
 			c.Labels[docker.LabelCommit] != ref.Commit || c.State != "running" || c.Ports[BaseAppPort] == 0 {
 			continue
 		}
-		target := s.target(c.Ports[BaseAppPort])
+		target := appTarget(c)
 		if _, err := s.HTTP.Get(ctx, "http://"+target); err != nil {
 			continue
 		}
@@ -403,6 +405,13 @@ func (s *BaseApps) reachable(ctx context.Context) bool {
 	defer cancel()
 	_, err := s.Engine.Containers(ctx, map[string]string{docker.LabelHome: s.Home, docker.LabelKind: docker.KindBaseApp})
 	return err == nil
+}
+
+// movedFrom reports whether another engine than the one at address is in use
+// now. What a try had made is on the old one.
+func (s *BaseApps) movedFrom(ctx context.Context, address string) bool {
+	now, err := s.Engine.Address(ctx)
+	return err != nil || now != address
 }
 
 // follow starts preparing repo's base branch tip unless its app runs it
@@ -498,13 +507,14 @@ func (s *BaseApps) run(ctx context.Context, app *baseApp, try *baseTry, ref Ref)
 	// The address comes first, so a port that cannot be opened is known
 	// before a long build.
 	err := s.address(app)
+	engine, _ := s.Engine.Address(ctx)
 	var live *baseLive
 	if err == nil {
 		live, err = s.prepare(ctx, ref)
 	}
 	// Asking the engine tells more than the error: a build it cut short
 	// can look like one that failed.
-	offline := err != nil && !s.reachable(ctx)
+	offline := err != nil && (!s.reachable(ctx) || s.movedFrom(ctx, engine))
 	s.mu.Lock()
 	if s.closed || s.apps[app.repo] != app || app.next != try {
 		// Stopped, or a newer tip took its place, or the runtime ends.
@@ -728,16 +738,11 @@ func (s *BaseApps) launch(ctx context.Context, l appLaunch) (string, func(), err
 	if err != nil {
 		return fail(err)
 	}
-	port := 0
-	for _, c := range found {
-		if c.ID == cid {
-			port = c.Ports[BaseAppPort]
-		}
-	}
-	if port == 0 {
+	at := slices.IndexFunc(found, func(c docker.Container) bool { return c.ID == cid && c.Ports[BaseAppPort] != 0 })
+	if at < 0 {
 		return fail(fmt.Errorf("docker published no port for %d", BaseAppPort))
 	}
-	target := s.target(port)
+	target := appTarget(found[at])
 	if err := s.waitReady(ctx, cid, "http://"+target, app, locals); err != nil {
 		return fail(err)
 	}
@@ -894,13 +899,9 @@ func (s *BaseApps) remove(ctx context.Context, labels map[string]string) {
 	}
 }
 
-// target is where a published port is reached.
-func (s *BaseApps) target(port int) string {
-	host := s.PortHost
-	if host == "" {
-		host = "127.0.0.1"
-	}
-	return net.JoinHostPort(host, strconv.Itoa(port))
+// appTarget is where the app in c is reached.
+func appTarget(c docker.Container) string {
+	return net.JoinHostPort(cmp.Or(c.Host, "127.0.0.1"), strconv.Itoa(c.Ports[BaseAppPort]))
 }
 
 func (s *BaseApps) publish(project string) {

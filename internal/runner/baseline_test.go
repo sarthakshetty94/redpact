@@ -41,7 +41,7 @@ func TestBaselineRun(t *testing.T) {
 	ctx := context.Background()
 	wantPath := "/home/state/base/" + evidence.RepoID("/repo")
 
-	got, err := s.Run(ctx, ref, []config.Def{unit, web}, []string{"PATH=/bin"}, nil)
+	got, err := s.Run(ctx, ref, []config.Def{unit, web}, false, []string{"PATH=/bin"}, nil)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestBaselineRun(t *testing.T) {
 	}
 
 	// unit is remembered; lint is new; web did not finish, so it runs again.
-	got, err = s.Run(ctx, ref, []config.Def{lint, unit, web}, nil, nil)
+	got, err = s.Run(ctx, ref, []config.Def{lint, unit, web}, false, nil, nil)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestBaselineRun(t *testing.T) {
 	}
 
 	// Another commit has no results yet.
-	if _, err := s.Run(ctx, Ref{Repo: "/repo", Branch: "main", Commit: "c2"}, []config.Def{unit}, nil, nil); err != nil {
+	if _, err := s.Run(ctx, Ref{Repo: "/repo", Branch: "main", Commit: "c2"}, []config.Def{unit}, false, nil, nil); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if got := run.names[len(run.names)-1]; got != "unit" || len(run.names) != 5 {
@@ -77,10 +77,10 @@ func TestBaselineRun(t *testing.T) {
 
 	// Remembered results need no worktree.
 	git.err = errors.New("disk full")
-	if _, err := s.Run(ctx, ref, []config.Def{unit}, nil, nil); err != nil {
+	if _, err := s.Run(ctx, ref, []config.Def{unit}, false, nil, nil); err != nil {
 		t.Fatalf("Run of a remembered result: %v", err)
 	}
-	if _, err := s.Run(ctx, ref, []config.Def{web}, nil, nil); err == nil {
+	if _, err := s.Run(ctx, ref, []config.Def{web}, false, nil, nil); err == nil {
 		t.Fatal("want the worktree error")
 	}
 }
@@ -96,11 +96,11 @@ func TestRunRemembersFailedCaseNames(t *testing.T) {
 	unit := config.Def{Name: "unit", Command: "go test -json ./...", Results: &config.Results{Format: config.GoJSON}}
 	ctx := context.Background()
 
-	got, err := s.Run(ctx, ref, []config.Def{unit}, nil, nil)
+	got, err := s.Run(ctx, ref, []config.Def{unit}, false, nil, nil)
 	if err != nil || !reflect.DeepEqual(got[0].Cases, cases) {
 		t.Fatalf("first run = %+v, %v; want all cases", got, err)
 	}
-	got, err = s.Run(ctx, ref, []config.Def{unit}, nil, nil)
+	got, err = s.Run(ctx, ref, []config.Def{unit}, false, nil, nil)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -111,11 +111,31 @@ func TestRunRemembersFailedCaseNames(t *testing.T) {
 
 	// Results read another way are another command's results.
 	unit.Results = &config.Results{Format: config.JUnit, Path: "out/*.xml"}
-	if _, err := s.Run(ctx, ref, []config.Def{unit}, nil, nil); err != nil {
+	if _, err := s.Run(ctx, ref, []config.Def{unit}, false, nil, nil); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if len(run.names) != 2 {
 		t.Fatalf("ran %q, want unit again for its new results setting", run.names)
+	}
+}
+
+// A result remembered for a worktree that runs in a container must not answer
+// one that runs on the host.
+func TestRunRemembersWhereTheWorktreeRan(t *testing.T) {
+	run := &fakeRunner{status: map[string]Status{"unit": Failed}, ws: &config.Workspace{Image: "node"}}
+	s := NewBaseline(&fakeBaselineGit{}, run, "/home/state/base")
+	ref := Ref{Repo: "/repo", Branch: "main", Commit: "c1"}
+	defs := []config.Def{{Name: "unit", Command: "go test"}}
+	for range 2 {
+		if _, err := s.Run(context.Background(), ref, defs, true, nil, nil); err != nil {
+			t.Fatalf("Run in a container: %v", err)
+		}
+	}
+	if len(run.names) != 1 {
+		t.Fatalf("ran %q, want unit once and remembered", run.names)
+	}
+	if got, err := s.Run(context.Background(), ref, defs, false, nil, nil); err == nil {
+		t.Fatalf("Run on the host = %+v, want an error: the base branch runs in a container", got)
 	}
 }
 
@@ -158,9 +178,13 @@ type fakeRunner struct {
 	cases  map[string][]evidence.Case
 	roots  []string
 	names  []string
+	// ws is the base commit's workspace.
+	ws *config.Workspace
 }
 
-func (r *fakeRunner) Run(_ context.Context, root string, defs []config.Def, _ []string, _ map[string]string, _ Observer) []TestRun {
+func (r *fakeRunner) Workspace(string) (*config.Workspace, error) { return r.ws, nil }
+
+func (r *fakeRunner) RunIn(_ context.Context, root string, defs []config.Def, _ *config.Workspace, _ []string, _ map[string]string, _ Observer) []TestRun {
 	r.roots = append(r.roots, root)
 	var out []TestRun
 	for _, def := range defs {

@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"strings"
@@ -122,8 +123,8 @@ type Service struct {
 	Locals   Locals
 	Services ServiceStarter
 	Results  Results
-	// Containers, when set, runs the tests of a worktree whose settings
-	// have a workspace in a container; without it they run on the host.
+	// Containers runs the tests of a worktree whose settings have a
+	// workspace in a container; without it those tests cannot run.
 	Containers Containers
 }
 
@@ -211,9 +212,11 @@ func (e *Error) Unwrap() error { return e.Err }
 
 // Plan is what a request would run.
 type Plan struct {
-	Root     string
-	Tests    []config.Def
-	Warnings []string
+	Root  string
+	Tests []config.Def
+	// Workspace is the container the tests run in; nil is the host.
+	Workspace *config.Workspace
+	Warnings  []string
 	// Scope is what the run covers, after any escalation.
 	Scope     config.Scope
 	Escalated config.Escalation
@@ -237,7 +240,7 @@ func (s Service) Resume(ctx context.Context, dir string, picks []Pick) (Plan, er
 	if err != nil {
 		return Plan{}, err
 	}
-	plan := Plan{Root: loaded.Root, Warnings: loaded.Warnings, Tests: []config.Def{}}
+	plan := Plan{Root: loaded.Root, Workspace: loaded.Settings.Workspace, Warnings: loaded.Warnings, Tests: []config.Def{}}
 	for _, p := range picks {
 		def, ok := loaded.Settings.Tests[p.Name]
 		switch {
@@ -277,7 +280,7 @@ func (s Service) Check(ctx context.Context, req Request) (Plan, error) {
 		return Plan{}, err
 	}
 	root, settings := loaded.Root, loaded.Settings
-	plan := Plan{Root: root, Warnings: loaded.Warnings}
+	plan := Plan{Root: root, Workspace: settings.Workspace, Warnings: loaded.Warnings}
 	plan.MergeBase, plan.Changed, err = s.changes(ctx, root)
 	if err != nil {
 		plan.Warnings = append(plan.Warnings, fmt.Sprintf("cannot read what changed since the base, so every default test runs: %v", err))
@@ -327,7 +330,7 @@ func (s Service) Test(ctx context.Context, req Request) (Outcome, error) {
 	root, defs, warnings := plan.Root, plan.Tests, plan.Warnings
 
 	out := Outcome{Root: root, Warnings: warnings}
-	out.Tests = s.Run(ctx, root, defs, req.Env, Vars(plan.Scope, plan.MergeBase, ""), req.Observer)
+	out.Tests = s.RunIn(ctx, root, defs, plan.Workspace, req.Env, Vars(plan.Scope, plan.MergeBase, ""), req.Observer)
 	out.Facts = FactsOf(out.Tests)
 	out.Facts.Partial = plan.Scope != config.ScopeFull
 	out.Verdict = evidence.Decide(out.Facts)
@@ -349,16 +352,13 @@ func FactsOf(runs []TestRun) evidence.Facts {
 	return facts
 }
 
-// Run runs test definitions in root one after another, the way Test does,
-// whether or not they come from the worktree's settings file. env and obs
-// are as in Request; vars are set over each test's env, so a project cannot
-// replace them. A nil env inherits the executor's and gets no vars.
-func (s Service) Run(ctx context.Context, root string, defs []config.Def, env []string, vars map[string]string, obs Observer) []TestRun {
-	return s.RunIn(ctx, root, defs, s.workspace(root), env, vars, obs)
-}
-
-// RunIn is Run in the workspace ws instead of the one the worktree's
-// settings on disk name; nil runs on the host.
+// RunIn runs test definitions in root one after another, the way Test does,
+// whether or not they come from the worktree's settings file. ws is the
+// workspace whose container they run in; nil runs on the host. It is never
+// read from disk here: settings that changed or broke since the run was
+// planned must not move it to the host. env and obs are as in Request; vars
+// are set over each test's env, so a project cannot replace them. A nil env
+// inherits the executor's and gets no vars.
 func (s Service) RunIn(ctx context.Context, root string, defs []config.Def, ws *config.Workspace, env []string, vars map[string]string, obs Observer) []TestRun {
 	if obs == nil {
 		obs = nopObserver{}
@@ -545,22 +545,22 @@ func (s Service) container(ctx context.Context, root string, ws *config.Workspac
 	return c
 }
 
-// workspace returns the worktree's workspace settings, nil when the tests
-// run on the host. Settings that cannot be read leave the tests on the
-// host; the run that loaded them has already reported why.
-func (s Service) workspace(root string) *config.Workspace {
-	if s.Containers == nil || s.Files == nil {
-		return nil
-	}
+// Workspace returns the workspace the settings on disk at root name, nil when
+// they have none or there is no settings file. Settings that cannot be read
+// are an error, since they do not say the tests run on the host.
+func (s Service) Workspace(root string) (*config.Workspace, error) {
 	data, err := s.Files.ReadFile(filepath.Join(root, config.SettingsFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	settings, _, err := config.Parse(data)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return settings.Workspace
+	return settings.Workspace, nil
 }
 
 // maxOutput bounds the output kept for results read from it.

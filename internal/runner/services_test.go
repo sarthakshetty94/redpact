@@ -46,7 +46,7 @@ func TestRunStartsTheServicesATestUses(t *testing.T) {
 	obs := &fakeObserver{}
 	s := Service{Executor: exec, Services: svc, Locals: &fakeLocals{values: map[string]string{"TOKEN": "t"}}}
 	def := config.Def{Name: "e2e", Command: "npm run e2e", Uses: []string{"mysql"}, Env: config.Env{Set: map[string]string{"DB_USER": "mine"}}}
-	runs := s.Run(context.Background(), root, []config.Def{def}, []string{"PATH=/bin"}, map[string]string{"REDPACT_SCOPE": "full"}, obs)
+	runs := s.RunIn(context.Background(), root, []config.Def{def}, nil, []string{"PATH=/bin"}, map[string]string{"REDPACT_SCOPE": "full"}, obs)
 	if runs[0].Status != Passed {
 		t.Fatalf("run = %+v", runs[0])
 	}
@@ -79,7 +79,7 @@ func TestRunFailsWhenServicesCannotStart(t *testing.T) {
 			if tt.name != "no environment" {
 				env = []string{}
 			}
-			runs := s.Run(context.Background(), root, []config.Def{{Name: "e2e", Command: "x", Uses: []string{"mysql"}}}, env, nil, nil)
+			runs := s.RunIn(context.Background(), root, []config.Def{{Name: "e2e", Command: "x", Uses: []string{"mysql"}}}, nil, env, nil, nil)
 			if runs[0].Status != RunnerFailed || !strings.Contains(runs[0].Detail, tt.want) || exec.ran {
 				t.Fatalf("run = %+v, command ran: %v", runs[0], exec.ran)
 			}

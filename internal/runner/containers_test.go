@@ -69,7 +69,7 @@ func TestRunInWorkspaceContainer(t *testing.T) {
 	containers := &fakeContainers{session: session}
 	host := &svcExecutor{}
 	svc := &fakeServices{exports: map[string]string{"DB_HOST": "redpact-x1"}}
-	s := Service{
+	s := Tester{
 		Executor: host, Services: svc, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)},
 	}
@@ -111,7 +111,7 @@ func TestRunInWorkspaceContainer(t *testing.T) {
 
 func TestRunInWorkspaceContainerFresh(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
-	s := Service{Executor: &svcExecutor{}, Containers: containers,
+	s := Tester{Executor: &svcExecutor{}, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)}}
 	s.Run(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, []string{}, map[string]string{"REDPACT_SCOPE": "full"}, nil)
 	if !containers.fresh {
@@ -122,7 +122,7 @@ func TestRunInWorkspaceContainerFresh(t *testing.T) {
 func TestRunInWorkspaceContainerCannotOpen(t *testing.T) {
 	containers := &fakeContainers{openErr: errors.New("pull eclipse-temurin:21-jdk: denied")}
 	host := &svcExecutor{}
-	s := Service{Executor: host, Containers: containers,
+	s := Tester{Executor: host, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)}}
 	runs := s.Run(context.Background(), root, []config.Def{{Name: "a", Command: "x"}, {Name: "b", Command: "y"}}, []string{}, nil, nil)
 	for _, r := range runs {
@@ -138,7 +138,7 @@ func TestRunInWorkspaceContainerCannotOpen(t *testing.T) {
 func TestRunInWorkspaceContainerReadsCollectedResults(t *testing.T) {
 	session := &fakeSession{exit: 1}
 	results := &fakeResults{cases: []evidence.Case{{Suite: "S", Name: "t", Status: evidence.CaseStatusFailed}}}
-	s := Service{Executor: &svcExecutor{}, Containers: &fakeContainers{session: session}, Results: results,
+	s := Tester{Executor: &svcExecutor{}, Containers: &fakeContainers{session: session}, Results: results,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)}}
 	def := config.Def{Name: "u", Command: "x", Dir: "server", Results: &config.Results{Format: config.JUnit, Path: "build/test-results/**/*.xml"}}
 	runs := s.Run(context.Background(), root, []config.Def{def}, []string{}, nil, nil)
@@ -160,7 +160,7 @@ func TestRunInWorkspaceContainerReadsCollectedResults(t *testing.T) {
 func TestRunWithoutWorkspaceStaysOnTheHost(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
 	host := &svcExecutor{}
-	s := Service{Executor: host, Containers: containers,
+	s := Tester{Executor: host, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(`{"tests": {"u": {"mode": "in-process", "command": "go test ./..."}}}`)}}
 	s.Run(context.Background(), root, []config.Def{{Name: "u", Command: "go test ./..."}}, []string{}, nil, nil)
 	if containers.opened != 0 || !host.ran {
@@ -172,7 +172,7 @@ func TestRunInUsesTheGivenWorkspace(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
 	host := &svcExecutor{}
 	// The settings on disk have no workspace; the proposal being checked does.
-	s := Service{Executor: host, Containers: containers,
+	s := Tester{Executor: host, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(`{"tests": {"u": {"mode": "in-process", "command": "x"}}}`)}}
 	ws := &config.Workspace{Image: "node:24-slim"}
 	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, ws, []string{}, nil, nil)

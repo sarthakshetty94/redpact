@@ -85,7 +85,7 @@ func TestCheckSelectsByScope(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := Service{
+			s := Tester{
 				Worktree: fakeWorktree{root: root},
 				Files:    fakeFiles{root + "/" + config.SettingsFile: []byte(scopedSettings)},
 				Executor: &fakeExecutor{t: t},
@@ -117,7 +117,7 @@ func TestCheckSelectsByScope(t *testing.T) {
 }
 
 func TestTestMarksPartialRuns(t *testing.T) {
-	s := Service{
+	s := Tester{
 		Worktree: fakeWorktree{root: root},
 		Files:    fakeFiles{root + "/" + config.SettingsFile: []byte(scopedSettings)},
 		Executor: &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return 0 }},
@@ -140,7 +140,7 @@ func TestTestMarksPartialRuns(t *testing.T) {
 func TestRunGivesCommandsTheScope(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(unitSettings)}
 	exec := &envExecutor{files: files}
-	s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec}
+	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec}
 	plan, err := s.Check(context.Background(), Request{Dir: root})
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestRunGivesCommandsTheScope(t *testing.T) {
 }
 
 func TestResume(t *testing.T) {
-	s := Service{
+	s := Tester{
 		Worktree: fakeWorktree{root: root},
 		Files:    fakeFiles{root + "/" + config.SettingsFile: []byte(scopedSettings)},
 		Executor: &fakeExecutor{t: t},

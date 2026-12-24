@@ -168,8 +168,8 @@ func projectLists(home string) setup.Lists {
 
 // testRunner runs tests; with a data folder, they also get the
 // repository's local values, services and workspace containers.
-func testRunner(home string, services *runner.Services) runner.Service {
-	s := runner.Service{
+func testRunner(home string, services *runner.Services) runner.Tester {
+	s := runner.Tester{
 		Worktree: git.CLI{},
 		Files:    store.FS{},
 		Executor: proc.Shell{},

@@ -44,7 +44,7 @@ type Store interface {
 
 // Recorder records runs. Every field is required.
 type Recorder struct {
-	Runner   Service
+	Runner   Tester
 	Worktree RecordWorktree
 	Store    Store
 	Clock    evidence.Clock

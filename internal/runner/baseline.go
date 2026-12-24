@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"sync"
 
@@ -20,10 +21,12 @@ type BaselineGit interface {
 	Conflicts(ctx context.Context, dir, base, head string) ([]string, error)
 }
 
-// Runner runs test definitions in a folder. vars are set on top of each
-// command's environment.
+// Runner reads a folder's workspace settings and runs test definitions in
+// it. ws is the container to run in, nil for the host. vars are set on top
+// of each command's environment.
 type Runner interface {
-	Run(ctx context.Context, root string, defs []config.Def, env []string, vars map[string]string, obs Observer) []TestRun
+	Workspace(root string) (*config.Workspace, error)
+	RunIn(ctx context.Context, root string, defs []config.Def, ws *config.Workspace, env []string, vars map[string]string, obs Observer) []TestRun
 }
 
 // Ref is a repository's base branch at one moment.
@@ -59,6 +62,9 @@ type key struct {
 	// results is how the command's cases are read, since a run read
 	// another way names other cases.
 	results config.Results
+	// contained keeps a result from answering a run in the other kind of
+	// place: the base commit may only be compared in its own.
+	contained bool
 }
 
 // NewBaseline returns a service that keeps its worktrees under dir.
@@ -115,8 +121,13 @@ func (s *Baseline) Path(repo string) string {
 // Run runs defs on ref's commit and returns one result per def, in order.
 // Commands that ran to their end on that commit before are not run again,
 // and obs hears nothing of them. The error is set when the worktree cannot
-// be made.
-func (s *Baseline) Run(ctx context.Context, ref Ref, defs []config.Def, env []string, obs Observer) ([]TestRun, error) {
+// be made, or when the commit's settings cannot be read or do not run tests
+// where the worktree ran them, in a container or on the host.
+//
+// The container is the commit's own, not the one the worktree's run was
+// planned with: a workspace a branch adds or changes is part of what is
+// being compared, so its own faults must not show up as the base's.
+func (s *Baseline) Run(ctx context.Context, ref Ref, defs []config.Def, contained bool, env []string, obs Observer) ([]TestRun, error) {
 	lock := s.lock(ref.Repo)
 	lock.Lock()
 	defer lock.Unlock()
@@ -126,7 +137,7 @@ func (s *Baseline) Run(ctx context.Context, ref Ref, defs []config.Def, env []st
 	var at []int
 	s.mu.Lock()
 	for i, def := range defs {
-		if run, ok := s.done[keyOf(ref, def)]; ok {
+		if run, ok := s.done[keyOf(ref, def, contained)]; ok {
 			out[i] = run
 			continue
 		}
@@ -142,22 +153,41 @@ func (s *Baseline) Run(ctx context.Context, ref Ref, defs []config.Def, env []st
 	if err := s.git.Detached(ctx, ref.Repo, path, ref.Commit); err != nil {
 		return nil, err
 	}
+	ws, err := s.workspace(path, ref, contained)
+	if err != nil {
+		return nil, err
+	}
 	// The base branch runs whole commands only.
-	runs := s.runner.Run(ctx, path, todo, env, Vars(config.ScopeFull, "", ""), obs)
+	runs := s.runner.RunIn(ctx, path, todo, ws, env, Vars(config.ScopeFull, "", ""), obs)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, run := range runs {
 		out[at[i]] = run
 		// A command that did not run to its end may do so next time.
 		if run.Status != RunnerFailed {
-			s.done[keyOf(ref, todo[i])] = remembered(run)
+			s.done[keyOf(ref, todo[i], contained)] = remembered(run)
 		}
 	}
 	return out, nil
 }
 
-func keyOf(ref Ref, def config.Def) key {
-	k := key{repo: ref.Repo, commit: ref.Commit, name: def.Name, dir: def.Dir, command: def.Command}
+// workspace returns the workspace the settings at path, ref's commit, name.
+func (s *Baseline) workspace(path string, ref Ref, contained bool) (*config.Workspace, error) {
+	ws, err := s.runner.Workspace(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the settings on %s: %w", ref.Branch, err)
+	}
+	switch {
+	case contained && ws == nil:
+		return nil, fmt.Errorf("the tests ran in a container here, but %s has no workspace", ref.Branch)
+	case !contained && ws != nil:
+		return nil, fmt.Errorf("the tests ran on the host here, but %s runs them in a container", ref.Branch)
+	}
+	return ws, nil
+}
+
+func keyOf(ref Ref, def config.Def, contained bool) key {
+	k := key{repo: ref.Repo, commit: ref.Commit, name: def.Name, dir: def.Dir, command: def.Command, contained: contained}
 	if def.Results != nil {
 		k.results = *def.Results
 	}

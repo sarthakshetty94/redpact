@@ -148,7 +148,7 @@ func TestRunGivesCommandsTheScope(t *testing.T) {
 	// The project's own env.set cannot replace Redpact's variables.
 	plan.Tests[0].Env.Set = map[string]string{"REDPACT_SCOPE": "mine"}
 	vars := Vars(config.ScopeChange, "b4se", "/data/runs/x/changed.txt")
-	s.Run(context.Background(), root, plan.Tests, []string{"PATH=/bin"}, vars, nil)
+	s.RunIn(context.Background(), root, plan.Tests, plan.Workspace, []string{"PATH=/bin"}, vars, nil)
 	want := []string{"PATH=/bin", "REDPACT_SCOPE=change", "REDPACT_BASE=b4se", "REDPACT_CHANGED_FILES=/data/runs/x/changed.txt"}
 	if !reflect.DeepEqual(exec.env, want) {
 		t.Fatalf("env = %v, want %v", exec.env, want)

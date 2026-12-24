@@ -105,6 +105,10 @@ export function ReviewDetail({
     (retry || merging || mode === "review") && delivery?.how ? delivery.how : options.data?.how === "pr" && pr?.available ? "pr" : "merge";
   const prUrl = delivery?.state === "pr_open" || (!delivery?.state && view?.state === "pr_open") ? delivery?.url : undefined;
   const waiting = checkout.loading || report.loading || latest.loading || past.loading;
+  // Only a first read blocks a merge. Coming back to the window reads again, and
+  // disabling Merge then would swallow the click that brought the person back.
+  // The request names the version on screen, so the runtime refuses an old one.
+  const unread = [checkout, report, latest, past].some((r) => r.loading && !r.data);
   const failed = report.failed || checkout.failed || latest.failed;
   // Without any answer there is no status; one from before a restart still holds.
   const unknown = [report, checkout, latest].some((r) => r.failed && !r.data);
@@ -155,7 +159,7 @@ export function ReviewDetail({
       : settled || merging || (!view && report.loading)
         ? ""
         : mergeBlocker(view, base, tree.branch, running);
-  const ready = !reason && !waiting && !settled && !merging && (!view?.summary || view.state === "review" || retry);
+  const ready = !reason && !unread && !settled && !merging && (!view?.summary || view.state === "review" || retry);
   const statusLabel = unknown
     ? "Unavailable"
     : status ||

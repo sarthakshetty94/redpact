@@ -178,6 +178,49 @@ it("requests the reviewed version and target only on an explicit merge", async (
   expect(screen.getByRole("button", { name: "Unmerged", pressed: true })).toBeDefined();
   expect(message.closest("[data-sonner-toast]")).not.toBeNull();
 });
+
+// holdReads serves the sample, but reads of the held paths never answer while
+// holding is set, as on a slow runtime.
+function holdReads(held: RegExp, holding: boolean) {
+  const sample = Dashboard.args.read!;
+  const state = { holding, waiting: 0 };
+  async function read(path: string, signal: AbortSignal) {
+    if (state.holding && held.test(path)) {
+      state.waiting++;
+      return new Promise(() => {});
+    }
+    return sample(path, signal);
+  }
+  return { read, state };
+}
+
+// Coming back to the window reads the worktree again just before the click
+// that brought the person back lands.
+it("merges on the first click while the worktree is read again", async () => {
+  const write = vi.fn(async () => ({ state: "queued", how: "merge" }));
+  const { read, state } = holdReads(/^(checkouts\/vacancy|reports\/vacancy|runs\/[^/]+)$/, false);
+  render(<Dashboard read={read} write={write} />);
+  fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
+  await screen.findByText(/Work report · v2/);
+  await findEnabledButton("Merge");
+  state.holding = true;
+  fireEvent.focus(window);
+  await waitFor(() => expect(state.waiting).toBeGreaterThanOrEqual(3));
+  const merge = screen.getByRole("button", { name: "Merge" });
+  expect(merge.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(merge);
+  expect(write).toHaveBeenCalledWith("checkouts/vacancy:deliver", { version: 2, how: "merge", into: "main" });
+});
+
+it("keeps merge disabled until the runs are read for the first time", async () => {
+  const { read, state } = holdReads(/^runs\/[^/]+$/, true);
+  render(<Dashboard read={read} />);
+  fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
+  await screen.findByText(/Work report · v2/);
+  await waitFor(() => expect(state.waiting).toBeGreaterThan(0));
+  expect(screen.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(true);
+});
+
 const origin = "git@github.com:acme/waitlist.git";
 function withOptions(options: object, extra: Record<string, unknown> = {}) {
   const read = Dashboard.args.read!;

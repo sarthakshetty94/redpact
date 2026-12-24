@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar, MenuToggle } from "./app-sidebar";
+import { useTheme } from "./theme";
 
 import { isMerged, type Navigation, type Tree, type Workspace, type Scope } from "./navigation";
 
@@ -15,7 +16,7 @@ export function SidebarPreview({ trees, collapsed = false, children }: { trees: 
   const [project, setProject] = useState(projects[0]);
   const [tree, setTree] = useState<Tree | undefined>(trees[0]);
   const [page, setPage] = useState<Navigation["page"]>("Work");
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  const { theme, onTheme } = useTheme(false);
   const [scope, setScope] = useState<Scope>("Unmerged");
   const items = project.id === "0" ? trees.filter((t) => scope === "All" || !isMerged(t)) : [];
   return (
@@ -42,11 +43,8 @@ export function SidebarPreview({ trees, collapsed = false, children }: { trees: 
             setTree(id === "0" ? trees[0] : undefined);
             setPage("Work");
           }}
-          dark={dark}
-          onDark={(value) => {
-            document.documentElement.classList.toggle("dark", value);
-            setDark(value);
-          }}
+          theme={theme}
+          onTheme={onTheme}
         />
         <div className="min-w-0 flex-1 bg-background">
           {children ?? (

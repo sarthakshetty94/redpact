@@ -40,8 +40,8 @@ it("scopes test information and local names to the selected repository", async (
         }
       : { names: ["DB_USER"], hints: { DB_USER: "" } },
   );
-  render(<ProjectSettings project={project} read={read} dark={true} onDark={vi.fn()} />);
-  expect(screen.getByRole("switch", { name: "Dark mode", checked: true })).toBeDefined();
+  render(<ProjectSettings project={project} read={read} theme="dark" onTheme={vi.fn()} />);
+  expect(screen.getByRole("radio", { name: "Dark", checked: true })).toBeDefined();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Tests" }));
   expect(await screen.findByText(/4m.*postgres/)).toBeDefined();
   expect(read).toHaveBeenCalledWith("repos/r%2F1/tests", expect.anything());
@@ -66,7 +66,7 @@ async function openEnvironment(
   const two = { ...project, repos: [...project.repos, { id: "r2", name: "api", known: true }] };
   render(
     <>
-      <ProjectSettings project={two} read={read} write={write} dark={false} onDark={vi.fn()} initialSection="environment" />
+      <ProjectSettings project={two} read={read} write={write} theme="light" onTheme={vi.fn()} initialSection="environment" />
       <Toaster />
     </>,
   );
@@ -162,7 +162,7 @@ it("picks a repository's base branch and goes back to the inferred one", async (
     .fn()
     .mockResolvedValueOnce({ ...choice, base: "develop", chosen: true })
     .mockResolvedValueOnce(choice);
-  render(<ProjectSettings project={project} read={read} write={write} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={read} write={write} theme="light" onTheme={vi.fn()} />);
   const picker = await screen.findByRole("combobox", { name: "Base branch of web" });
   expect(picker.textContent).toBe("Automatic (main)");
   expect(read).toHaveBeenCalledWith("repos/r%2F1/base", expect.anything());
@@ -181,7 +181,7 @@ it("picks a repository's base branch and goes back to the inferred one", async (
 
 it("keeps a chosen branch that is gone visible instead of guessing another", async () => {
   const read = vi.fn(async () => ({ repoId: "r/1", base: "release", chosen: true, branches: ["main"] }));
-  render(<ProjectSettings project={project} read={read} write={vi.fn()} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={read} write={vi.fn()} theme="light" onTheme={vi.fn()} />);
   const picker = await screen.findByRole("combobox", { name: "Base branch of web" });
   expect(picker.textContent).toBe("release (missing)");
 });

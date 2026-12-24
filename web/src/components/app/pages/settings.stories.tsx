@@ -5,7 +5,7 @@ export default { ...page, title: "Pages/Settings" };
 
 async function settings(ctx: Context, tab?: string) {
   await navigate(ctx, "Settings");
-  await screen.findByRole("switch", { name: "Dark mode" });
+  await screen.findByRole("radiogroup", { name: "Theme" });
   if (tab) {
     const tabs = within(await screen.findByRole("tablist", { name: "Settings" }));
     await ctx.userEvent.click(tabs.getByRole("tab", { name: tab }));

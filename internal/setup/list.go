@@ -529,7 +529,7 @@ func (l Lists) otherProjects(self string) (map[string]string, error) {
 }
 
 func (l Lists) settings(root string) (config.Settings, bool, error) {
-	data, err := l.Files.ReadFile(filepath.Join(root, ProjectSettingsFile))
+	data, err := l.Files.ReadFile(filepath.Join(root, config.SettingsFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return config.Settings{}, false, nil
 	}

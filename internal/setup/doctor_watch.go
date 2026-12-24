@@ -6,11 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wo658/redpact/internal/config"
 	"github.com/wo658/redpact/internal/evidence"
 )
-
-// doctorSettingsPath is where a repository keeps its settings.
-const doctorSettingsPath = ".redpact/settings.json"
 
 // Machine runs the machine-wide checks; Service is one.
 type Machine interface {
@@ -88,7 +86,7 @@ func (w *DoctorWatch) unset() []Unset {
 		if there, err := w.Files.Exists(c.Repo); err != nil || !there {
 			continue
 		}
-		set, err := w.Files.Exists(filepath.Join(c.Repo, doctorSettingsPath))
+		set, err := w.Files.Exists(filepath.Join(c.Repo, config.SettingsFile))
 		if err != nil || set {
 			continue
 		}

@@ -41,7 +41,7 @@ it("shows a compact history with persistent detail tabs and keyboard navigation"
   expect(screen.getByText("Description")).toBeDefined();
   expect(screen.getByRole("region", { name: "Commit history" }).tabIndex).toBe(0);
   expect(screen.getByRole("separator", { name: "History height" })).toBeDefined();
-  const first = screen.getByRole("button", { name: /Notify waiting families/ });
+  const first = screen.getByRole("button", { name: /Send seat notices/ });
   expect(first.getAttribute("aria-pressed")).toBe("true");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Changes" }));
   fireEvent.keyDown(first, { key: "ArrowDown" });

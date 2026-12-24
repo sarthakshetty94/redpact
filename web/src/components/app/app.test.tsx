@@ -419,8 +419,8 @@ it("filters changed files and opens the selected diff after clearing the filter"
   render(<Dashboard />);
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Diff" }));
   const filter = await screen.findByRole("searchbox", { name: "Filter files" });
-  expect(screen.getAllByText("+65")).toHaveLength(1);
-  expect(screen.getByRole("tabpanel").textContent).toContain("+65−3");
+  expect(screen.getAllByText("+50")).toHaveLength(1);
+  expect(screen.getByRole("tabpanel").textContent).toContain("+50−6");
   fireEvent.change(filter, { target: { value: "AlertsTest" } });
   expect(screen.queryByText("src/main/kotlin/waitlist/VacancyAlerts.kt")).toBeNull();
   expect(screen.getByRole("button", { name: "Show src/test/kotlin/waitlist/VacancyAlertsTest.kt" })).toBeDefined();

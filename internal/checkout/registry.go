@@ -167,8 +167,9 @@ func countsAsFull(run evidence.Run) bool {
 // current brings a cached checkout up to now: the branch it is on, where it
 // stands against the base branch, and whether its verdict still holds for
 // the code in the worktree and the base branch as they are. What cannot be
-// read, such as a worktree that is gone, stays as the last run left it. It
-// must be called without r.mu held, since it runs git.
+// read, such as a worktree that is gone, stays as the last run left it,
+// except the base branch (see rebase and stillAt). It must be called without
+// r.mu held, since it runs git.
 func (r *Registry) current(g Git, c evidence.Checkout, on tested, reports Reports) evidence.Checkout {
 	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
 	defer cancel()
@@ -202,11 +203,7 @@ func (r *Registry) current(g Git, c evidence.Checkout, on tested, reports Report
 		return c
 	}
 	c.Branch = branchNow(ctx, g, c)
-	if c.Base != nil {
-		if ahead, behind, err := g.Divergence(ctx, c.Path, *c.Base); err == nil {
-			c.Ahead, c.Behind = &ahead, &behind
-		}
-	}
+	r.rebase(ctx, g, &c)
 	if c.Verdict == nil {
 		return c
 	}
@@ -216,15 +213,42 @@ func (r *Registry) current(g Git, c evidence.Checkout, on tested, reports Report
 			moved.Source = !on.source.Same(*now)
 		}
 	}
-	// The base branch's own checkout moves the base with every commit.
-	if on.base != nil && on.base.Branch != c.Branch {
-		if now, err := g.Resolve(ctx, c.Repo, on.base.Branch+"^{commit}"); err == nil && now != "" {
-			moved.Base = now != on.base.Commit
-		}
+	if on.base != nil {
+		moved.Base = !stillAt(ctx, g, c, *on.base)
 	}
 	v := evidence.Current(*c.Verdict, moved)
 	c.Verdict = &v
 	return c
+}
+
+// rebase reads c's base branch again, since a person may pick another one
+// at any time. Counts against the old base say nothing about the new one, so
+// they go before counting, which may fail. A base that cannot be read is
+// left empty: merges act on the name here, and the old one may be wrong.
+func (r *Registry) rebase(ctx context.Context, g Git, c *evidence.Checkout) {
+	old := *c
+	c.Base, c.Ahead, c.Behind = nil, nil, nil
+	r.diverge(ctx, g, c)
+	if c.Ahead == nil && c.Base != nil && old.Base != nil && *c.Base == *old.Base {
+		c.Ahead, c.Behind = old.Ahead, old.Behind
+	}
+}
+
+// stillAt reports whether c's base branch is known to be at the commit a run
+// was compared with. Failures and conflicts were judged against that commit,
+// so another branch at the same commit keeps the verdict and one elsewhere
+// does not. A base that cannot be read counts as moved: running again costs
+// less than a verdict that wrongly looks valid.
+func stillAt(ctx context.Context, g Git, c evidence.Checkout, tested evidence.BaseRef) bool {
+	if c.Base == nil {
+		return false
+	}
+	// The base branch's own checkout moves the base with every commit.
+	if tested.Branch == *c.Base && tested.Branch == c.Branch {
+		return true
+	}
+	now, err := g.Resolve(ctx, c.Repo, *c.Base+"^{commit}")
+	return err == nil && now == tested.Commit
 }
 
 // branchNow returns the branch c's worktree is on, "" when HEAD is detached.

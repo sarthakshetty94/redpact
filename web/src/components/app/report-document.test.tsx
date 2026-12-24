@@ -45,6 +45,13 @@ it.each([
   await waitFor(async () => expect((await frame()).getAttribute("srcdoc")).toContain("<p>Now</p>"));
 });
 
+// A scrollbar narrows the page while its height is measured. Pictures that
+// scale with the width are then measured too short, which keeps the scrollbar.
+it("measures the report without a scrollbar taking width", async () => {
+  render(report());
+  expect((await frame()).getAttribute("srcdoc")).toMatch(/html\{[^}]*scrollbar-width:none/);
+});
+
 it("opens at the height it last had instead of clipped", async () => {
   const { unmount } = render(report({ tree: { ...tree, checkoutId: "tall" } }));
   const shown = await frame();

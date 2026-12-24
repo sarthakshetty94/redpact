@@ -106,7 +106,7 @@ export type ItemKind = typeof ItemKindText | typeof ItemKindTool | typeof ItemKi
 export interface AgentItem {
   kind: ItemKind;
   /**
-   * Tool names the tool of a KindTool item.
+   * Tool names the tool of an ItemKindTool item.
    */
   tool?: string;
   /**
@@ -185,7 +185,7 @@ export const MaxMessage = 2 << 10;
  */
 export const DeliveryStateNone = "none";
 /**
- * DeliveryStateQueued and DeliveryMerging: waiting for, or in, the steps.
+ * DeliveryStateQueued and DeliveryStateMerging: waiting for, or in, the steps.
  */
 export const DeliveryStateQueued = "queued";
 export const DeliveryStateMerging = "merging";
@@ -213,7 +213,7 @@ export const DeliveryStateMerged = "merged";
  */
 export const DeliveryStateResolved = "resolved";
 /**
- * DeliveryStateConflict and DeliveryFailed: nothing was landed.
+ * DeliveryStateConflict and DeliveryStateFailed: nothing was landed.
  */
 export const DeliveryStateConflict = "conflict";
 export const DeliveryStateFailed = "failed";
@@ -274,7 +274,7 @@ export const DeliveryReasonRemoteDiverged = "remote_diverged";
  */
 export const DeliveryReasonBaseNotMerged = "base_not_merged";
 /**
- * DeliveryReasonPushFailed and ReasonGHFailed: git push or the gh CLI failed.
+ * DeliveryReasonPushFailed and DeliveryReasonGHFailed: git push or the gh CLI failed.
  */
 export const DeliveryReasonPushFailed = "push_failed";
 export const DeliveryReasonGHFailed = "gh_failed";
@@ -422,8 +422,8 @@ export interface Event {
   items?: AgentItem[];
 }
 /**
- * Checkout is one worktree Redpact has run tests in. Fields later
- * milestones fill are null until then.
+ * Checkout is one worktree of a repository Redpact has run tests in. A null
+ * field has no answer now, such as the verdict before the first run.
  */
 export interface Checkout {
   id: string;

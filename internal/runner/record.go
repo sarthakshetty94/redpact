@@ -42,7 +42,8 @@ type Store interface {
 	SaveChanged(id string, files []string) (string, error)
 }
 
-// Recorder records runs. Every field is required.
+// Recorder records runs. Every field is required but Events, Base, Records
+// and Finished.
 type Recorder struct {
 	Runner   Service
 	Worktree RecordWorktree

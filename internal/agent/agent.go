@@ -258,7 +258,7 @@ func codex(s Spec) Command {
 var loginDirs = []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR"}
 
 // Env returns the environment an agent on h starts with: the variables any
-// test command may get (evidence.Filter), the CLIs' login folders, and Git set
+// test command may get (evidence.FilterEnv), the CLIs' login folders, and Git set
 // to skip optional locks and never prompt. Agent sockets, tokens and API keys
 // in env are left out, so a CLI cannot fall back to an API key. A Claude
 // agent gets token, the stored setup token, when it is set.

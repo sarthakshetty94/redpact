@@ -13,7 +13,7 @@ import (
 	"github.com/wo658/redpact/internal/evidence"
 )
 
-// DefaultTimeout bounds an agent when Service.Timeout is zero.
+// DefaultTimeout bounds an agent when Launcher.Timeout is zero.
 const DefaultTimeout = 30 * time.Minute
 
 // tailBytes is how much of the end of an agent's output Judge reads.

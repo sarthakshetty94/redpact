@@ -8,7 +8,7 @@ type DeliveryState string
 const (
 	// DeliveryStateNone: nothing was asked.
 	DeliveryStateNone DeliveryState = "none"
-	// DeliveryStateQueued and DeliveryMerging: waiting for, or in, the steps.
+	// DeliveryStateQueued and DeliveryStateMerging: waiting for, or in, the steps.
 	DeliveryStateQueued  DeliveryState = "queued"
 	DeliveryStateMerging DeliveryState = "merging"
 	// DeliveryStateResolving: a merge agent is working on a conflict.
@@ -24,7 +24,7 @@ const (
 	// is now on the work's own branch for a person to read. Nothing was
 	// landed.
 	DeliveryStateResolved DeliveryState = "resolved"
-	// DeliveryStateConflict and DeliveryFailed: nothing was landed.
+	// DeliveryStateConflict and DeliveryStateFailed: nothing was landed.
 	DeliveryStateConflict DeliveryState = "conflict"
 	DeliveryStateFailed   DeliveryState = "failed"
 )
@@ -61,7 +61,7 @@ const (
 	// DeliveryReasonBaseNotMerged: the head a pull request would push does not
 	// hold origin's target, which the branch's own agent merges in first.
 	DeliveryReasonBaseNotMerged DeliveryReason = "base_not_merged"
-	// DeliveryReasonPushFailed and ReasonGHFailed: git push or the gh CLI failed.
+	// DeliveryReasonPushFailed and DeliveryReasonGHFailed: git push or the gh CLI failed.
 	DeliveryReasonPushFailed DeliveryReason = "push_failed"
 	DeliveryReasonGHFailed   DeliveryReason = "gh_failed"
 	// DeliveryReasonPRClosed: the pull request was closed without merging.

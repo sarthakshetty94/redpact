@@ -141,8 +141,7 @@ var usageBlocks = map[string]string{
   env list         print the names of this repository's local values
   env unset <name> remove a local value`,
 	"context": `  context          print the version, the contract the entry skill
-                   checks, the report settings and the person's
-                   instructions for this worktree`,
+                   checks and this worktree's report settings as JSON`,
 	"schema": `  schema [settings|config|stack]
                    print the JSON Schema of .redpact/settings.json, the
                    machine's config.json or a project's stack.json, or

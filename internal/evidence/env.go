@@ -96,7 +96,7 @@ func ApplyEnv(env []string, set map[string]string) []string {
 }
 
 // PickEnv keeps only the named variables of env, in env's order. A test that
-// runs in a container gets this instead of Filter: the host's PATH, HOME
+// runs in a container gets this instead of FilterEnv: the host's PATH, HOME
 // and tool folders mean nothing there. The result is never
 // nil.
 func PickEnv(env, names []string) []string {

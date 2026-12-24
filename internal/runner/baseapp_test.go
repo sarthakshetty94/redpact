@@ -75,10 +75,36 @@ type fakeBaseEngine struct {
 	dies      bool
 	// buildOut and appLog replace what the build and the app print.
 	buildOut, appLog string
+	// down makes the engine unreachable; stuck names containers it cannot
+	// remove.
+	down  bool
+	stuck map[string]bool
 }
 
-func (e *fakeBaseEngine) EnsureNetwork(context.Context, string, map[string]string) error { return nil }
-func (e *fakeBaseEngine) EnsureVolume(context.Context, string, map[string]string) error  { return nil }
+var errEngineDown = errors.New("cannot connect to the Docker daemon")
+
+func (e *fakeBaseEngine) setDown(down bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.down = down
+}
+
+// reach fails while the engine is down.
+func (e *fakeBaseEngine) reach() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.down {
+		return errEngineDown
+	}
+	return nil
+}
+
+func (e *fakeBaseEngine) EnsureNetwork(context.Context, string, map[string]string) error {
+	return e.reach()
+}
+func (e *fakeBaseEngine) EnsureVolume(context.Context, string, map[string]string) error {
+	return e.reach()
+}
 
 func (e *fakeBaseEngine) StartIdle(_ context.Context, spec docker.IdleSpec) (string, error) {
 	e.mu.Lock()
@@ -127,6 +153,9 @@ func (e *fakeBaseEngine) ExecShell(_ context.Context, id, dir string, env []stri
 func (e *fakeBaseEngine) Containers(_ context.Context, labels map[string]string) ([]docker.Container, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.down {
+		return nil, errEngineDown
+	}
 	var out []docker.Container
 	for _, id := range slices.Sorted(maps.Keys(e.containers)) {
 		c := e.containers[id]
@@ -146,6 +175,9 @@ func (e *fakeBaseEngine) Containers(_ context.Context, labels map[string]string)
 func (e *fakeBaseEngine) Remove(_ context.Context, id string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.stuck[id] {
+		return errors.New("removal of the container is in progress")
+	}
 	delete(e.containers, id)
 	e.removed = append(e.removed, id)
 	return nil
@@ -538,6 +570,177 @@ func TestBaseAppResumeRemovesAppsNoOneWants(t *testing.T) {
 	f.apps.Resume(context.Background())
 	if left := f.engine.running(); len(left) != 0 {
 		t.Errorf("containers = %v", left)
+	}
+}
+
+// tick runs one round of FollowLoop to its end.
+func (f baseFixture) tick() {
+	ctx, cancel := context.WithCancel(context.Background())
+	ticks, done := make(chan time.Time), make(chan struct{})
+	go func() {
+		defer close(done)
+		f.apps.FollowLoop(ctx, ticks)
+	}()
+	ticks <- time.Time{}
+	cancel()
+	<-done
+}
+
+// leave puts the app and service containers an earlier runtime ran at
+// commit on the engine.
+func (f baseFixture) leave(commit, state string) {
+	labels := map[string]string{docker.LabelHome: "h1", docker.LabelBaseApp: evidence.RepoID("/src/app"), docker.LabelCommit: commit}
+	f.engine.containers["old-db-"+commit] = docker.Container{ID: "old-db-" + commit, Labels: maps.Clone(labels), State: state}
+	labels[docker.LabelKind] = docker.KindBaseApp
+	f.engine.containers["old-"+commit] = docker.Container{ID: "old-" + commit, Labels: labels, State: state, Ports: map[int]int{BaseAppPort: 50100}}
+}
+
+func TestBaseAppStartsOnceTheEngineIsBack(t *testing.T) {
+	f := newBaseFixture()
+	var log strings.Builder
+	f.apps.Log = &log
+	f.leave("c0", "exited")
+	f.engine.setDown(true)
+	_ = f.wants.Want("/src/app")
+	f.apps.Resume(context.Background())
+	f.tick()
+	got, _ := f.apps.Get(context.Background(), "/wt/feature")
+	if got.State != checkout.BaseAppStateFailed || !strings.Contains(got.Detail, errEngineDown.Error()) {
+		t.Fatalf("while the engine is down: %+v", got)
+	}
+	// Waiting for the engine neither tries nor logs again.
+	tries, logged := len(f.git.detached), log.String()
+	f.tick()
+	f.tick()
+	if len(f.git.detached) != tries || log.String() != logged {
+		t.Errorf("tried %d times, want %d; log:\n%s", len(f.git.detached), tries, log.String())
+	}
+
+	f.engine.setDown(false)
+	f.tick()
+	got, _ = f.apps.Get(context.Background(), "/wt/feature")
+	if got.State != checkout.BaseAppStateRunning || got.Commit != "c1" {
+		t.Errorf("after the engine came back: %+v", got)
+	}
+	if left := f.engine.running(); !slices.Equal(left, []string{"app1", "db1"}) {
+		t.Errorf("containers = %v, want only c1's", left)
+	}
+}
+
+func TestBaseAppLateResumeAdoptsTheRunningApp(t *testing.T) {
+	f := newBaseFixture()
+	f.leave("c1", "running")
+	f.engine.setDown(true)
+	_ = f.wants.Want("/src/app")
+	f.apps.Resume(context.Background())
+	// This try opens the address the adopted app has to answer at.
+	f.tick()
+	f.engine.setDown(false)
+	f.tick()
+	got, _ := f.apps.Get(context.Background(), "/wt/feature")
+	if got.State != checkout.BaseAppStateRunning || got.Commit != "c1" || got.URL != "http://127.0.0.1:23555" || got.Update != nil {
+		t.Errorf("after the engine came back: %+v", got)
+	}
+	if left := f.engine.running(); !slices.Equal(left, []string{"old-c1", "old-db-c1"}) {
+		t.Errorf("containers = %v", left)
+	}
+}
+
+func TestBaseAppLateCleanupKeepsWhatIsInUse(t *testing.T) {
+	f := newBaseFixture()
+	ctx := context.Background()
+	f.leave("c0", "exited")
+	f.engine.setDown(true)
+	f.apps.Resume(ctx)
+	f.engine.setDown(false)
+	if _, err := f.apps.Start(ctx, "/wt/feature"); err != nil {
+		t.Fatal(err)
+	}
+	// The first round comes while c2 is prepared beside c1.
+	f.refs.move("/src/app", "c2")
+	var during []string
+	f.apps.Copy = func(context.Context, string, string, []string) error {
+		f.tick()
+		during = f.engine.running()
+		return nil
+	}
+	got, err := f.apps.Start(ctx, "/wt/feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"app1", "app2", "db1", "db2"}; !slices.Equal(during, want) {
+		t.Errorf("containers while preparing = %v, want %v", during, want)
+	}
+	if got.State != checkout.BaseAppStateRunning || got.Commit != "c2" || got.Update != nil {
+		t.Errorf("after preparing: %+v", got)
+	}
+}
+
+func TestBaseAppCleanupIsRetriedUntilItSucceeds(t *testing.T) {
+	f := newBaseFixture()
+	f.leave("c0", "exited")
+	f.engine.stuck = map[string]bool{"old-c0": true}
+	f.apps.Resume(context.Background())
+	if left := f.engine.running(); !slices.Equal(left, []string{"old-c0"}) {
+		t.Fatalf("containers = %v", left)
+	}
+	f.engine.stuck = nil
+	f.tick()
+	if left := f.engine.running(); len(left) != 0 {
+		t.Errorf("containers = %v", left)
+	}
+}
+
+func TestBaseAppDoesNotRetryAFailedBuild(t *testing.T) {
+	f := newBaseFixture()
+	f.engine.setDown(true)
+	f.engine.buildCode = 1
+	_ = f.wants.Want("/src/app")
+	f.apps.Resume(context.Background())
+	f.tick()
+	f.engine.setDown(false)
+	for range 3 {
+		f.tick()
+	}
+	got, _ := f.apps.Get(context.Background(), "/wt/feature")
+	if got.State != checkout.BaseAppStateFailed || !strings.HasPrefix(got.Detail, "the build exited with code 1") {
+		t.Errorf("after a failed build: %+v", got)
+	}
+	if len(f.engine.specs) != 1 {
+		t.Errorf("containers started = %d, want 1", len(f.engine.specs))
+	}
+}
+
+func TestBaseAppRetriesABuildTheEngineCutShort(t *testing.T) {
+	f := newBaseFixture()
+	ctx := context.Background()
+	copied := f.apps.Copy
+	f.apps.Copy = func(context.Context, string, string, []string) error {
+		f.engine.setDown(true)
+		return errEngineDown
+	}
+	if _, err := f.apps.Start(ctx, "/wt/feature"); err != nil {
+		t.Fatal(err)
+	}
+	f.apps.Copy = copied
+	f.engine.setDown(false)
+	f.tick()
+	if got, _ := f.apps.Get(ctx, "/wt/feature"); got.State != checkout.BaseAppStateRunning {
+		t.Errorf("after the engine came back: %+v", got)
+	}
+}
+
+func TestAppRemovalLogFitsEveryApp(t *testing.T) {
+	f := newBaseFixture()
+	var log strings.Builder
+	f.apps.Log = &log
+	f.leave("c0", "exited")
+	f.engine.stuck = map[string]bool{"old-c0": true}
+	f.apps.remove(context.Background(), map[string]string{docker.LabelCommit: "c0"})
+	f.engine.setDown(true)
+	f.apps.remove(context.Background(), nil)
+	if got := log.String(); strings.Count(got, "\n") != 2 || strings.Contains(got, "base app") {
+		t.Errorf("log = %q", got)
 	}
 }
 

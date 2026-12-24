@@ -131,6 +131,12 @@ type BaseApps struct {
 	closed bool
 	apps   map[string]*baseApp
 	busy   map[string]*sync.Mutex
+
+	// reclaimed: what an earlier runtime left was taken over or removed.
+	// It and reclaimFailure, the last failure logged, belong to the
+	// goroutine that calls Resume and then FollowLoop.
+	reclaimed      bool
+	reclaimFailure string
 }
 
 // baseApp is one wanted repository's app.
@@ -157,7 +163,13 @@ type baseTry struct {
 	state  checkout.BaseAppState
 	detail string
 	cancel context.CancelFunc
+	// offline: it failed while the engine could not be reached, which says
+	// nothing about the commit.
+	offline bool
 }
+
+// engineAnswerTimeout bounds the check whether the engine can be reached.
+const engineAnswerTimeout = 10 * time.Second
 
 // Start wants the base app of the repository holding root and starts
 // preparing it unless it runs at the base branch's tip already. A commit
@@ -229,13 +241,15 @@ func (s *BaseApps) Follow(ctx context.Context) {
 	}
 }
 
-// FollowLoop calls Follow on every tick until ctx ends.
+// FollowLoop calls Follow on every tick until ctx ends, and finishes what
+// Resume could not do, such as while the engine was down.
 func (s *BaseApps) FollowLoop(ctx context.Context, tick <-chan time.Time) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick:
+			s.reclaim(ctx)
 			s.Follow(ctx)
 		}
 	}
@@ -244,89 +258,170 @@ func (s *BaseApps) FollowLoop(ctx context.Context, tick <-chan time.Time) {
 // Resume starts what a new runtime keeps: it takes over the apps a
 // runtime before it left running at their base branch's tip, removes
 // every other base app container, and prepares the rest. Preparations
-// live as long as ctx.
+// live as long as ctx. FollowLoop goes on with what fails here.
 func (s *BaseApps) Resume(ctx context.Context) {
 	s.mu.Lock()
 	s.ctx = ctx
 	s.mu.Unlock()
+	if s.reclaim(ctx) {
+		s.Follow(ctx)
+	}
+}
+
+// reclaim takes over or removes what an earlier runtime left, until that
+// has succeeded once, and reports whether it has. A failure is logged when
+// it differs from the one before.
+func (s *BaseApps) reclaim(ctx context.Context) bool {
+	if s.reclaimed {
+		return true
+	}
+	err := s.reclaimAll(ctx)
+	if err == nil {
+		s.reclaimed = true
+		return true
+	}
+	if err.Error() != s.reclaimFailure {
+		s.reclaimFailure = err.Error()
+		s.logf("cannot clean up earlier base apps yet: %v", err)
+	}
+	return false
+}
+
+// reclaimAll may run while apps of this runtime are live or being prepared
+// and leaves those alone.
+func (s *BaseApps) reclaimAll(ctx context.Context) error {
 	wanted, err := s.Wants.Wanted()
 	if err != nil {
-		s.logf("cannot read the wanted base apps: %v", err)
-	}
-	apps, err := s.Engine.Containers(ctx, map[string]string{docker.LabelHome: s.Home, docker.LabelKind: docker.KindBaseApp})
-	if err != nil {
-		// Without Docker nothing was left running; say so only when an
-		// app is wanted.
-		if len(wanted) > 0 {
-			s.logf("cannot list the base app containers: %v", err)
-		}
-		return
-	}
-	kept := map[string]bool{}
-	for _, repo := range wanted {
-		ref, err := s.Refs.Ref(ctx, repo)
-		if err != nil || ref.Commit == "" {
-			continue
-		}
-		id := evidence.RepoID(repo)
-		for _, c := range apps {
-			if c.Labels[docker.LabelBaseApp] != id || c.Labels[docker.LabelCommit] != ref.Commit || c.State != "running" {
-				continue
-			}
-			target := s.target(c.Ports[BaseAppPort])
-			if c.Ports[BaseAppPort] == 0 {
-				continue
-			}
-			if _, err := s.HTTP.Get(ctx, "http://"+target); err != nil {
-				continue
-			}
-			deps, _ := s.Deps.AppDeps(ctx, repo)
-			commit := ref.Commit
-			s.mu.Lock()
-			address, err := s.openFront(repo, id)
-			if err != nil {
-				s.mu.Unlock()
-				// Preparing it again below says why it has no address.
-				break
-			}
-			address.point(target)
-			app := s.app(repo)
-			app.front = address
-			app.branch, app.project = ref.Branch, deps.Project
-			app.live = &baseLive{commit: commit, target: target, started: c.CreatedAt, stop: func() {
-				s.remove(context.Background(), map[string]string{docker.LabelBaseApp: id, docker.LabelCommit: commit})
-			}}
-			s.mu.Unlock()
-			kept[id+"/"+commit] = true
-			break
-		}
+		// Without the list a wanted app would be removed.
+		return fmt.Errorf("cannot read the wanted base apps: %w", err)
 	}
 	all, err := s.Engine.Containers(ctx, map[string]string{docker.LabelHome: s.Home})
 	if err != nil {
-		s.logf("cannot list the base app containers: %v", err)
-		return
+		return fmt.Errorf("cannot list the containers: %w", err)
 	}
+	for _, repo := range wanted {
+		s.adopt(ctx, repo, all)
+	}
+	var failed []error
 	for _, c := range all {
+		// A preparation is on record before it makes a container, so one
+		// listed above without a record is a leftover.
 		id := c.Labels[docker.LabelBaseApp]
-		if id == "" || kept[id+"/"+c.Labels[docker.LabelCommit]] {
+		if id == "" || s.inUse(id, c.Labels[docker.LabelCommit]) {
 			continue
 		}
 		if err := s.Engine.Remove(ctx, c.ID); err != nil {
-			s.logf("cannot remove base app container %s: %v", c.ID, err)
+			failed = append(failed, fmt.Errorf("cannot remove container %s: %w", c.ID, err))
 		}
 	}
-	s.Follow(ctx)
+	return errors.Join(failed...)
+}
+
+// adopt takes over repo's app when one of the containers runs it at the
+// base branch's tip.
+func (s *BaseApps) adopt(ctx context.Context, repo string, containers []docker.Container) {
+	ref, err := s.Refs.Ref(ctx, repo)
+	if err != nil || ref.Commit == "" {
+		return
+	}
+	id := evidence.RepoID(repo)
+	for _, c := range containers {
+		if c.Labels[docker.LabelKind] != docker.KindBaseApp || c.Labels[docker.LabelBaseApp] != id ||
+			c.Labels[docker.LabelCommit] != ref.Commit || c.State != "running" || c.Ports[BaseAppPort] == 0 {
+			continue
+		}
+		target := s.target(c.Ports[BaseAppPort])
+		if _, err := s.HTTP.Get(ctx, "http://"+target); err != nil {
+			continue
+		}
+		deps, _ := s.Deps.AppDeps(ctx, repo)
+		s.takeOver(repo, ref, deps.Project, target, c.CreatedAt)
+		return
+	}
+}
+
+// takeOver makes the app answering at target repo's live one, unless this
+// runtime runs or prepares one, or a person stopped it meanwhile.
+func (s *BaseApps) takeOver(repo string, ref Ref, project, target string, started time.Time) {
+	id, commit := evidence.RepoID(repo), ref.Commit
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Stop forgets the repository before it takes the lock, so one still
+	// wanted here is stopped after this, if at all.
+	if wanted, err := s.Wants.Wanted(); err != nil || !slices.Contains(wanted, repo) {
+		return
+	}
+	known := s.apps[repo]
+	if known != nil && (known.live != nil || known.preparing()) {
+		return
+	}
+	var address *front
+	if known != nil {
+		// A try that failed keeps the address open.
+		address = known.front
+	}
+	if address == nil {
+		opened, err := s.openFront(repo, id)
+		if err != nil {
+			// Preparing it again says why it has no address.
+			return
+		}
+		address = opened
+	}
+	address.point(target)
+	app := s.app(repo)
+	app.front = address
+	app.branch, app.project, app.next = ref.Branch, project, nil
+	app.live = &baseLive{commit: commit, target: target, started: started, stop: func() {
+		s.remove(context.Background(), map[string]string{docker.LabelBaseApp: id, docker.LabelCommit: commit})
+	}}
+}
+
+// preparing reports whether a commit is being prepared; the lock of the
+// apps is held.
+func (a *baseApp) preparing() bool {
+	return a.next != nil && a.next.state == checkout.BaseAppStateStarting
+}
+
+// inUse reports whether the repository with this ID runs or prepares its
+// app at commit.
+func (s *BaseApps) inUse(id, commit string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for repo, app := range s.apps {
+		if evidence.RepoID(repo) != id {
+			continue
+		}
+		return app.live != nil && app.live.commit == commit || app.preparing() && app.next.commit == commit
+	}
+	return false
+}
+
+// reachable reports whether the engine answers.
+func (s *BaseApps) reachable(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, engineAnswerTimeout)
+	defer cancel()
+	_, err := s.Engine.Containers(ctx, map[string]string{docker.LabelHome: s.Home, docker.LabelKind: docker.KindBaseApp})
+	return err == nil
 }
 
 // follow starts preparing repo's base branch tip unless its app runs it
 // already or it is being prepared. A tip that failed is tried again only
-// when retry is set.
+// when retry is set, or when it failed for want of an engine that answers
+// now.
 func (s *BaseApps) follow(ctx context.Context, repo string, retry bool) {
 	ref, err := s.Refs.Ref(ctx, repo)
 	var project string
 	s.mu.Lock()
 	known := s.apps[repo] != nil
+	var offline *baseTry
+	if known && s.apps[repo].next != nil && s.apps[repo].next.offline {
+		offline = s.apps[repo].next
+	}
 	s.mu.Unlock()
+	if offline != nil && !retry && !s.reachable(ctx) {
+		offline = nil
+	}
 	if !known {
 		deps, _ := s.Deps.AppDeps(ctx, repo)
 		project = deps.Project
@@ -360,7 +455,7 @@ func (s *BaseApps) follow(ctx context.Context, repo string, retry bool) {
 		s.mu.Unlock()
 		return
 	}
-	if next := app.next; next != nil && next.commit == ref.Commit && (next.state == checkout.BaseAppStateStarting || !retry) {
+	if next := app.next; next != nil && next.commit == ref.Commit && (app.preparing() || !retry && next != offline) {
 		s.mu.Unlock()
 		return
 	}
@@ -407,6 +502,9 @@ func (s *BaseApps) run(ctx context.Context, app *baseApp, try *baseTry, ref Ref)
 	if err == nil {
 		live, err = s.prepare(ctx, ref)
 	}
+	// Asking the engine tells more than the error: a build it cut short
+	// can look like one that failed.
+	offline := err != nil && !s.reachable(ctx)
 	s.mu.Lock()
 	if s.closed || s.apps[app.repo] != app || app.next != try {
 		// Stopped, or a newer tip took its place, or the runtime ends.
@@ -418,6 +516,7 @@ func (s *BaseApps) run(ctx context.Context, app *baseApp, try *baseTry, ref Ref)
 	}
 	if err != nil {
 		try.state, try.detail, try.cancel = checkout.BaseAppStateFailed, err.Error(), nil
+		try.offline = offline
 		s.mu.Unlock()
 		s.logf("base app of %s at %s: %v", app.repo, short(ref.Commit), err)
 		s.publish(app.project)
@@ -778,18 +877,19 @@ func (s *BaseApps) repoOf(ctx context.Context, root string) (string, error) {
 	return repo, nil
 }
 
-// remove removes the containers of this data folder carrying labels.
+// remove removes the containers of this data folder carrying labels: those
+// of a base branch's app or of a worktree's.
 func (s *BaseApps) remove(ctx context.Context, labels map[string]string) {
 	all := map[string]string{docker.LabelHome: s.Home}
 	maps.Copy(all, labels)
 	found, err := s.Engine.Containers(ctx, all)
 	if err != nil {
-		s.logf("cannot list base app containers: %v", err)
+		s.logf("cannot list an app's containers: %v", err)
 		return
 	}
 	for _, c := range found {
 		if err := s.Engine.Remove(ctx, c.ID); err != nil {
-			s.logf("cannot remove base app container %s: %v", c.ID, err)
+			s.logf("cannot remove app container %s: %v", c.ID, err)
 		}
 	}
 }

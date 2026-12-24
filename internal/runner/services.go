@@ -717,7 +717,7 @@ func (s *Services) startApp(ctx context.Context, list config.ServiceList, r conf
 			}
 		}
 	}
-	data, err := s.Files.ReadFile(filepath.Join(dir, ".redpact", "settings.json"))
+	data, err := s.Files.ReadFile(filepath.Join(dir, config.SettingsFile))
 	if err != nil {
 		return running{}, fmt.Errorf("cannot read %s's settings: %w", svc.Repo, err)
 	}

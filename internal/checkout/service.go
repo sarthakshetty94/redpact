@@ -54,9 +54,6 @@ type Files interface {
 	ReadFile(name string) ([]byte, error)
 }
 
-// settingsPath is where a repository keeps its settings.
-const settingsPath = ".redpact/settings.json"
-
 // Checkouts lists the known checkouts, most recently updated first. List
 // reads the git of each; Known answers from memory.
 type Checkouts interface {
@@ -351,7 +348,7 @@ func (s *Service) Tests(_ context.Context, id string) (config.Listing, error) {
 	if err != nil {
 		return config.Listing{}, err
 	}
-	data, err := s.files.ReadFile(filepath.Join(c.Repo, settingsPath))
+	data, err := s.files.ReadFile(filepath.Join(c.Repo, config.SettingsFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return config.Missing(), nil
 	}

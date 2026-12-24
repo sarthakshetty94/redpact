@@ -145,7 +145,7 @@ func TestWorkspaceReportsUnreadableSettings(t *testing.T) {
 		err     error
 		wantErr bool
 	}{{fs.ErrNotExist, false}, {fs.ErrPermission, true}} {
-		ws, err := Service{Files: brokenFiles{tt.err}}.Workspace(root)
+		ws, err := Tester{Files: brokenFiles{tt.err}}.Workspace(root)
 		if ws != nil || (err != nil) != tt.wantErr {
 			t.Errorf("Workspace with %v = %+v, %v; want an error: %v", tt.err, ws, err, tt.wantErr)
 		}

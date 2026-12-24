@@ -289,7 +289,7 @@ func newHarness(t *testing.T) *harness {
 		store:    newFakeStore(),
 	}
 	h.service = Recorder{
-		Runner: Service{
+		Runner: Tester{
 			Worktree: h.worktree,
 			Files:    files,
 			Executor: exec,

@@ -1,6 +1,6 @@
 // Package runner runs a worktree's declared tests and decides the verdict.
 //
-// Service runs the tests and reads their per-case results (JUnit XML,
+// Tester runs the tests and reads their per-case results (JUnit XML,
 // `go test -json`, Vitest). Recorder makes a run a record: IDs, times,
 // source state and logs. Baseline runs failed commands again on the base
 // branch so a new failure can be told from an old one, and Scheduler runs
@@ -109,11 +109,11 @@ type Results interface {
 	Start(dir, ranIn string, spec config.Results) func(output []byte) ([]evidence.Case, error)
 }
 
-// Service runs tests. Every field is required but Changes, Locals,
+// Tester runs tests. Every field is required but Changes, Locals,
 // Services and Results: without Changes every change run becomes a full
 // run, without Services a test with uses cannot run, and without Results
 // no test has cases.
-type Service struct {
+type Tester struct {
 	Worktree Worktree
 	Files    Files
 	Executor Executor
@@ -235,7 +235,7 @@ type Pick struct {
 
 // Resume plans exactly the tests a queued run picked, so the run executes
 // what was queued even if the changes moved since.
-func (s Service) Resume(ctx context.Context, dir string, picks []Pick) (Plan, error) {
+func (s Tester) Resume(ctx context.Context, dir string, picks []Pick) (Plan, error) {
 	loaded, err := s.Settings(ctx, dir)
 	if err != nil {
 		return Plan{}, err
@@ -274,7 +274,7 @@ func Vars(sc config.Scope, base, changedFiles string) map[string]string {
 
 // Check loads the settings through Settings and selects the tests without
 // running them, refusing selections that cannot run yet.
-func (s Service) Check(ctx context.Context, req Request) (Plan, error) {
+func (s Tester) Check(ctx context.Context, req Request) (Plan, error) {
 	loaded, err := s.Settings(ctx, req.Dir)
 	if err != nil {
 		return Plan{}, err
@@ -301,7 +301,7 @@ func (s Service) Check(ctx context.Context, req Request) (Plan, error) {
 }
 
 // changes asks the Changes port, if any, what the worktree changed.
-func (s Service) changes(ctx context.Context, root string) (string, []string, error) {
+func (s Tester) changes(ctx context.Context, root string) (string, []string, error) {
 	if s.Changes == nil {
 		return "", nil, nil
 	}
@@ -322,7 +322,7 @@ func runnable(defs []config.Def) error {
 }
 
 // Test runs the selected tests in the worktree that contains req.Dir.
-func (s Service) Test(ctx context.Context, req Request) (Outcome, error) {
+func (s Tester) Test(ctx context.Context, req Request) (Outcome, error) {
 	plan, err := s.Check(ctx, req)
 	if err != nil {
 		return Outcome{}, err
@@ -359,7 +359,7 @@ func FactsOf(runs []TestRun) evidence.Facts {
 // planned must not move it to the host. env and obs are as in Request; vars
 // are set over each test's env, so a project cannot replace them. A nil env
 // inherits the executor's and gets no vars.
-func (s Service) RunIn(ctx context.Context, root string, defs []config.Def, ws *config.Workspace, env []string, vars map[string]string, obs Observer) []TestRun {
+func (s Tester) RunIn(ctx context.Context, root string, defs []config.Def, ws *config.Workspace, env []string, vars map[string]string, obs Observer) []TestRun {
 	if obs == nil {
 		obs = nopObserver{}
 	}
@@ -382,14 +382,14 @@ func (s Service) RunIn(ctx context.Context, root string, defs []config.Def, ws *
 	return runs
 }
 
-func (s Service) locals(ctx context.Context, root string) (map[string]string, error) {
+func (s Tester) locals(ctx context.Context, root string) (map[string]string, error) {
 	if s.Locals == nil {
 		return nil, nil
 	}
 	return s.Locals.Values(ctx, root)
 }
 
-func (s Service) run(ctx context.Context, root string, def config.Def, env []string, locals, vars map[string]string, obs Observer, in *container) TestRun {
+func (s Tester) run(ctx context.Context, root string, def config.Def, env []string, locals, vars map[string]string, obs Observer, in *container) TestRun {
 	run := TestRun{Name: def.Name, Mode: def.Mode, Command: def.Command, Narrowed: def.Narrowed}
 	fail := func(format string, args ...any) TestRun {
 		run.Status = RunnerFailed
@@ -511,7 +511,7 @@ type container struct {
 	keep  bool
 }
 
-func (s Service) container(ctx context.Context, root string, ws *config.Workspace, vars map[string]string, obs Observer) *container {
+func (s Tester) container(ctx context.Context, root string, ws *config.Workspace, vars map[string]string, obs Observer) *container {
 	c := &container{open: func(io.Writer) (Session, error) { return nil, nil }, close: func() {}}
 	if r, ok := obs.(RunIDer); ok {
 		c.run = r.RunID()
@@ -548,7 +548,7 @@ func (s Service) container(ctx context.Context, root string, ws *config.Workspac
 // Workspace returns the workspace the settings on disk at root name, nil when
 // they have none or there is no settings file. Settings that cannot be read
 // are an error, since they do not say the tests run on the host.
-func (s Service) Workspace(root string) (*config.Workspace, error) {
+func (s Tester) Workspace(root string) (*config.Workspace, error) {
 	data, err := s.Files.ReadFile(filepath.Join(root, config.SettingsFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

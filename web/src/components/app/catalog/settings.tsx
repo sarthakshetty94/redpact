@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { ThemeChoice, useTheme } from "@/components/app/theme";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import type { TestListed } from "@/api/generated/config";
 type Command = Pick<TestListed, "name" | "command" | "dir" | "uses"> & Partial<Pick<TestListed, "timeout">>;
@@ -27,16 +27,11 @@ function Row({ label, description, children }: { label: string; description?: st
   );
 }
 export function General({ customLayout = true }: { customLayout?: boolean }) {
-  const [dark, setDark] = useState(false);
+  const { theme, onTheme } = useTheme(false);
   useEffect(() => {
     const root = document.documentElement;
     const original = root.classList.contains("dark");
-    const sync = () => setDark(root.classList.contains("dark"));
-    const observer = new MutationObserver(sync);
-    sync();
-    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
     return () => {
-      observer.disconnect();
       root.classList.toggle("dark", original);
     };
   }, []);
@@ -44,13 +39,7 @@ export function General({ customLayout = true }: { customLayout?: boolean }) {
   return (
     <div className="bg-background text-foreground">
       <Section title="General">
-        <Row label="Dark mode" description="Appearance on this device">
-          <Switch
-            aria-label="Dark mode"
-            checked={dark}
-            onCheckedChange={(value) => document.documentElement.classList.toggle("dark", value)}
-          />
-        </Row>
+        <ThemeChoice theme={theme} onTheme={onTheme} />
         <Row label="Pane sizes" description={custom ? "Custom layout" : "Default layout"}>
           <Button variant="outline" size="sm" disabled={!custom} onClick={() => setCustom(false)}>
             Reset

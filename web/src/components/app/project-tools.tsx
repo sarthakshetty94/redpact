@@ -9,7 +9,6 @@ import type { Listing } from "@/api/generated/config";
 import type { DiagramView } from "@/api/generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/spinner";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -22,6 +21,7 @@ import { TestCommands } from "./catalog/settings";
 import { MachineSettings } from "./machine-settings";
 import { AgentSettings } from "./agent-settings";
 import { TextSize } from "./text-size";
+import { ThemeChoice, type ThemeProps } from "./theme";
 
 type ConnectProps = { write: Write; onConnected: (projectId: string) => void };
 export function ConnectRepository({ write, onConnected, embedded = false }: ConnectProps & { embedded?: boolean }) {
@@ -284,13 +284,13 @@ function SectionTab({ value, children }: { value: string; children: string }) {
 export function ProjectSettings({
   project,
   read,
-  dark,
-  onDark,
+  theme,
+  onTheme,
   trees = [],
   write,
   onConnected,
   initialSection = "general",
-}: ProjectProps & Partial<ConnectProps> & { dark: boolean; onDark: (value: boolean) => void; trees?: Tree[]; initialSection?: string }) {
+}: ProjectProps & Partial<ConnectProps> & ThemeProps & { trees?: Tree[]; initialSection?: string }) {
   const [selected, pick] = useState("");
   const [revision, refresh] = useState(0);
   const [section, setSection] = useState(initialSection);
@@ -331,10 +331,7 @@ export function ProjectSettings({
       {/* A new section starts at its top. */}
       <div key={section} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2">
         <TabsContent value="general" className="divide-y">
-          <Field orientation="horizontal" className="py-4">
-            <FieldLabel htmlFor="appearance">Dark mode</FieldLabel>
-            <Switch id="appearance" checked={dark} onCheckedChange={onDark} />
-          </Field>
+          <ThemeChoice theme={theme} onTheme={onTheme} />
           <TextSize />
           {project && (
             <div className="py-4">

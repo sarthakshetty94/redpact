@@ -21,6 +21,7 @@ import { isMerged, type Scope, type Workspace, type Tree, type Navigation } from
 import { ReviewDetail } from "./review-detail";
 import { reloadWhenIdle, takeResume, type Resume } from "./resume";
 import { applyTextSize, savedTextSize } from "./text-size";
+import { useTheme } from "./theme";
 import { watchInbox, readApi, writeApi, useResource, type Read, type Write } from "./resource";
 const escapeId = encodeURIComponent;
 function linkedResource() {
@@ -47,20 +48,6 @@ function saveProject(id: string) {
   } catch {
     // Keep the project for this session even when storage is disabled.
   }
-}
-
-function initialDark(runtime: boolean) {
-  if (runtime) {
-    try {
-      const theme = localStorage.getItem("redpact.theme");
-      if (theme) {
-        return theme === "dark";
-      }
-    } catch {
-      // Browser storage can be unavailable in private sessions.
-    }
-  }
-  return document.documentElement.classList.contains("dark");
 }
 
 export function App({ read = readApi, write = writeApi, initialCheckout = "" }: { read?: Read; write?: Write; initialCheckout?: string }) {
@@ -111,10 +98,7 @@ export function App({ read = readApi, write = writeApi, initialCheckout = "" }: 
   useEffect(() => {
     place.current = { projectId, repoId, page, checkout, filter };
   }, [projectId, repoId, page, checkout, filter]);
-  const [dark, setDark] = useState(() => initialDark(read === readApi));
-  useLayoutEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
+  const { theme, dark, onTheme } = useTheme(read === readApi);
   useLayoutEffect(() => {
     if (read === readApi) {
       applyTextSize(savedTextSize());
@@ -251,17 +235,8 @@ export function App({ read = readApi, write = writeApi, initialCheckout = "" }: 
           read={read}
           write={write}
           onConnected={connected}
-          dark={dark}
-          onDark={(value) => {
-            if (read === readApi) {
-              try {
-                localStorage.setItem("redpact.theme", value ? "dark" : "light");
-              } catch {
-                // Apply the theme for this session even when storage is disabled.
-              }
-            }
-            setDark(value);
-          }}
+          theme={theme}
+          onTheme={onTheme}
         />
 
         <main className="min-w-0 flex-1 overflow-auto bg-background md:rounded-l-xl md:border-l">

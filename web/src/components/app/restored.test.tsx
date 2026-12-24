@@ -59,7 +59,7 @@ it("checks for and installs a Redpact update from Settings", async () => {
     fromSource: false,
     updating: path === "runtime:update",
   }));
-  render(<ProjectSettings project={project} read={reader(machine)} write={write} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={reader(machine)} write={write} theme="light" onTheme={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Machine" }));
   expect(await screen.findByText("0.9.1 available")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
@@ -71,14 +71,14 @@ it("checks for and installs a Redpact update from Settings", async () => {
 
 it("says a build from source is not updated from Settings", async () => {
   const read = reader({ ...machine, "runtime/update": { current: "dev", available: false, fromSource: true, updating: false } });
-  render(<ProjectSettings project={project} read={read} write={vi.fn()} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={read} write={vi.fn()} theme="light" onTheme={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Machine" }));
   expect(await screen.findByText(/built from source/)).toBeDefined();
   expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
 });
 
 it("shows the machine check and config without running install lines", async () => {
-  render(<ProjectSettings project={project} read={reader(machine)} write={vi.fn()} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={reader(machine)} write={vi.fn()} theme="light" onTheme={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Machine" }));
   expect(await screen.findByText("Start Docker Desktop")).toBeDefined();
   expect(screen.getByText("brew install gh")).toBeDefined();
@@ -103,7 +103,7 @@ const agents = {
 
 it("shows how agents sign in and removes the stored token", async () => {
   const write = vi.fn(async () => ({ way: "login", tokenStored: false }));
-  render(<ProjectSettings project={project} read={reader(agents)} write={write} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={reader(agents)} write={write} theme="light" onTheme={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Agents" }));
   expect(await screen.findByText("Setup token stored")).toBeDefined();
   expect(screen.getByText("30 minutes")).toBeDefined();
@@ -121,8 +121,8 @@ it("stores a pasted setup token with PUT and never shows it again", async () => 
       project={project}
       read={reader({ ...agents, agentSignIn: { way: "login", tokenStored: false } })}
       write={write}
-      dark={false}
-      onDark={vi.fn()}
+      theme="light"
+      onTheme={vi.fn()}
     />,
   );
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Agents" }));
@@ -142,7 +142,7 @@ it("signs agents in from the browser with the code from the sign-in page", async
   const write = vi.fn(async (path: string) =>
     path.endsWith(":submitCode") ? { status: "done", wantsCode: false } : { status: "starting", wantsCode: false },
   );
-  render(<ProjectSettings project={project} read={read} write={write} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={read} write={write} theme="light" onTheme={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Agents" }));
   fireEvent.click(await screen.findByRole("button", { name: "Sign in with Claude" }));
   expect(write).toHaveBeenCalledWith("agentSignIn/login", {});
@@ -158,7 +158,7 @@ it("sets and removes a repository's local values", async () => {
     path.endsWith("/tests") ? { found: true, valid: true, tests: [] } : { names: ["DB_USER"], hints: { DB_USER: "" } },
   );
   const write = vi.fn(async () => ({ ok: true, names: ["API_KEY", "DB_USER"], hints: { API_KEY: "", DB_USER: "" } }));
-  render(<ProjectSettings project={project} read={read} write={write} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={read} write={write} theme="light" onTheme={vi.fn()} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Environment" }));
   await screen.findByText("DB_USER");
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "API_KEY" } });
@@ -172,7 +172,7 @@ it("sets and removes a repository's local values", async () => {
 });
 
 it("keeps a text size for the whole page", async () => {
-  render(<ProjectSettings project={project} read={reader({})} dark={false} onDark={vi.fn()} />);
+  render(<ProjectSettings project={project} read={reader({})} theme="light" onTheme={vi.fn()} />);
   fireEvent.click(screen.getByRole("radio", { name: "Large" }));
   expect(document.documentElement.style.fontSize).toBe("17px");
   fireEvent.click(screen.getByRole("radio", { name: "Default" }));

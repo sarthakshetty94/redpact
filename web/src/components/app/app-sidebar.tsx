@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 import { ProjectSettings } from "./project-tools";
+import type { ThemeProps } from "./theme";
 import { useResource, type Read, type Write } from "./resource";
 import { shortcutLabel, useShortcuts } from "@/hooks/use-shortcuts";
 import { ShortcutHelp } from "./shortcut-help";
@@ -31,17 +32,16 @@ const panels = {
   "Keyboard shortcuts": "Keys and what they do",
 };
 
-type Props = Navigation & {
-  read?: Read;
-  write?: Write;
-  onConnected?: (projectId: string) => void;
-  loading: boolean;
-  projects: Workspace[];
-  project?: Workspace;
-  onProject: (id: string) => void;
-  dark: boolean;
-  onDark: (value: boolean) => void;
-};
+type Props = Navigation &
+  ThemeProps & {
+    read?: Read;
+    write?: Write;
+    onConnected?: (projectId: string) => void;
+    loading: boolean;
+    projects: Workspace[];
+    project?: Workspace;
+    onProject: (id: string) => void;
+  };
 
 export function AppSidebar({
   page,
@@ -57,8 +57,8 @@ export function AppSidebar({
   onProject,
   trees,
   navigate,
-  dark,
-  onDark,
+  theme,
+  onTheme,
 }: Props) {
   const [panel, setPanel] = useState<keyof typeof panels | null>(null);
   const [section, setSection] = useState("general");
@@ -239,8 +239,8 @@ export function AppSidebar({
               trees={trees}
               read={read ?? previewRead}
               write={write}
-              dark={dark}
-              onDark={onDark}
+              theme={theme}
+              onTheme={onTheme}
               onConnected={
                 onConnected
                   ? (id) => {

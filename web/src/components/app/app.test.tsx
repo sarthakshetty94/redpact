@@ -55,7 +55,10 @@ it("keeps theme settings accessible", async () => {
   render(<Dashboard />);
   await screen.findByRole("button", { name: "fix/duplicate-signup" });
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
+  const themes = within(screen.getByRole("radiogroup", { name: "Theme" }));
+  expect(themes.getByRole("radio", { name: "Light", checked: true })).toBeDefined();
+  fireEvent.click(themes.getByRole("radio", { name: "Dark" }));
+  expect(themes.getByRole("radio", { name: "Dark", checked: true })).toBeDefined();
   expect(document.documentElement.classList.contains("dark")).toBe(true);
 });
 
@@ -731,20 +734,59 @@ it("opens a merged worktree from a report link even when it is not first", async
   }
 });
 
-it("restores the production theme across reloads", async () => {
+// stubSystemTheme answers the dark theme query as an operating system whose
+// theme the test may change.
+function stubSystemTheme(dark: boolean) {
+  const media = Object.assign(new EventTarget(), { matches: dark });
+  const other = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", (query: string) => (query === "(prefers-color-scheme: dark)" ? media : other));
+  return (value: boolean) =>
+    act(() => {
+      media.matches = value;
+      media.dispatchEvent(new Event("change"));
+    });
+}
+
+const isDark = () => document.documentElement.classList.contains("dark");
+
+it("follows the system theme until a theme is chosen", async () => {
   const { App } = await import("./app");
   vi.stubGlobal("fetch", async () => Response.json([]));
-  const storage = new Map([["redpact.theme", "dark"]]);
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => storage.get(key),
-    setItem: (key: string, value: string) => storage.set(key, value),
-  });
+  const setSystem = stubSystemTheme(true);
   render(<App />);
   await screen.findByText("No projects yet");
-  expect(document.documentElement.classList.contains("dark")).toBe(true);
+  expect(isDark()).toBe(true);
+  setSystem(false);
+  expect(isDark()).toBe(false);
+
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-  fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
-  expect(storage.get("redpact.theme")).toBe("light");
+  expect(screen.getByRole("radio", { name: "System", checked: true })).toBeDefined();
+  fireEvent.click(screen.getByRole("radio", { name: "Light" }));
+  setSystem(true);
+  expect(isDark()).toBe(false);
+
+  fireEvent.click(screen.getByRole("radio", { name: "System" }));
+  expect(isDark()).toBe(true);
+});
+
+it.each([
+  { saved: "dark", system: false, dark: true, name: "Dark" },
+  { saved: "light", system: true, dark: false, name: "Light" },
+  { saved: "unknown", system: true, dark: true, name: "System" },
+])("restores the saved theme $saved across reloads", async ({ saved, system, dark, name }) => {
+  const { App } = await import("./app");
+  vi.stubGlobal("fetch", async () => Response.json([]));
+  stubSystemTheme(system);
+  localStorage.setItem("redpact.theme", saved);
+  render(<App />);
+  await screen.findByText("No projects yet");
+  expect(isDark()).toBe(dark);
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(screen.getByRole("radio", { name, checked: true })).toBeDefined();
+  fireEvent.click(screen.getByRole("radio", { name: dark ? "Light" : "Dark" }));
+  expect(localStorage.getItem("redpact.theme")).toBe(dark ? "light" : "dark");
+  fireEvent.click(screen.getByRole("radio", { name: "System" }));
+  expect(localStorage.getItem("redpact.theme")).toBeNull();
 });
 
 it("groups the overview title and branch metadata and keeps merge guidance out of the toolbar", async () => {

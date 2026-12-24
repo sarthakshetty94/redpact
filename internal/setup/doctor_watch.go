@@ -17,9 +17,10 @@ type Machine interface {
 	Machine(ctx context.Context) Report
 }
 
-// Checkouts lists the known checkouts, most recently updated first.
+// Checkouts lists the known checkouts from memory, most recently updated
+// first.
 type Checkouts interface {
-	List() []evidence.Checkout
+	Known() []evidence.Checkout
 }
 
 // DoctorFiles tells whether a path exists.
@@ -80,7 +81,7 @@ func (w *DoctorWatch) Reachable(ctx context.Context) bool {
 func (w *DoctorWatch) unset() []Unset {
 	var out []Unset
 	seen := map[string]bool{}
-	for _, c := range w.Checkouts.List() {
+	for _, c := range w.Checkouts.Known() {
 		if c.Repo == "" || seen[c.RepoID] {
 			continue
 		}

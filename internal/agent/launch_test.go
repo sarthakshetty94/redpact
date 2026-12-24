@@ -244,20 +244,20 @@ func TestStopped(t *testing.T) {
 			t.Fatalf("state = %s, want failed", last.State)
 		}
 	})
-	t.Run("cancel", func(t *testing.T) {
+	t.Run("stop", func(t *testing.T) {
 		s := newService(&fakeExec{run: blockUntilStopped}, &fakeStore{}, "")
-		_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: spec(), Prompt: "p"})
+		rec, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: spec(), Prompt: "p"})
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		if !s.Cancel("c1") {
-			t.Fatal("Cancel found no agent")
+		if !s.Stop(rec.ID) {
+			t.Fatal("Stop found no agent")
 		}
 		if last := <-done; last.State != evidence.AgentStateFailed {
 			t.Fatalf("state = %s, want failed", last.State)
 		}
-		if s.Cancel("c1") {
-			t.Fatal("Cancel found an agent after it ended")
+		if s.Stop(rec.ID) {
+			t.Fatal("Stop found an agent after it ended")
 		}
 	})
 }

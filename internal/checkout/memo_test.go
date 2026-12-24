@@ -38,7 +38,7 @@ func TestKeepsAnswers(t *testing.T) {
 	}{
 		{"asked again at once", func(*Cache, *clock) {}, 1},
 		{"after the time to live", func(_ *Cache, c *clock) { c.add(time.Minute) }, 2},
-		{"after Forget", func(m *Cache, _ *clock) { m.Forget() }, 2},
+		{"after Forget", func(m *Cache, _ *clock) { m.Forget(Stale{reach: everywhere}) }, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, c := newCache()
@@ -47,9 +47,9 @@ func TestKeepsAnswers(t *testing.T) {
 				calls++
 				return calls, nil
 			}
-			_, _ = m.Do("k", read)
+			_, _ = m.Do(owner{}, "k", read)
 			tc.then(m, c)
-			if _, err := m.Do("k", read); err != nil {
+			if _, err := m.Do(owner{}, "k", read); err != nil {
 				t.Fatal(err)
 			}
 			if calls != tc.calls {
@@ -65,7 +65,7 @@ func TestSharesAReadUnderWay(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	calls := 0
 	go func() {
-		_, _ = m.Do("k", func() (any, error) {
+		_, _ = m.Do(owner{}, "k", func() (any, error) {
 			calls++
 			close(started)
 			<-release
@@ -75,7 +75,7 @@ func TestSharesAReadUnderWay(t *testing.T) {
 	<-started
 	done := make(chan any)
 	go func() {
-		v, _ := m.Do("k", func() (any, error) { return "other", nil })
+		v, _ := m.Do(owner{}, "k", func() (any, error) { return "other", nil })
 		done <- v
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -93,10 +93,10 @@ func TestDoesNotKeepErrors(t *testing.T) {
 		calls++
 		return nil, context.DeadlineExceeded
 	}
-	if _, err := m.Do("k", fail); err == nil {
+	if _, err := m.Do(owner{}, "k", fail); err == nil {
 		t.Fatal("want the read's error")
 	}
-	if _, err := m.Do("k", fail); err == nil || calls != 2 {
+	if _, err := m.Do(owner{}, "k", fail); err == nil || calls != 2 {
 		t.Fatalf("calls = %d, err = %v; want the failed read tried again", calls, err)
 	}
 }
@@ -107,7 +107,7 @@ func TestReleasesWaitersOnPanic(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer func() { _ = recover() }()
-		_, _ = m.Do("k", func() (any, error) {
+		_, _ = m.Do(owner{}, "k", func() (any, error) {
 			close(started)
 			<-release
 			panic("boom")
@@ -116,7 +116,7 @@ func TestReleasesWaitersOnPanic(t *testing.T) {
 	<-started
 	done := make(chan error, 1)
 	go func() {
-		_, err := m.Do("k", func() (any, error) { return "fresh", nil })
+		_, err := m.Do(owner{}, "k", func() (any, error) { return "fresh", nil })
 		done <- err
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -138,7 +138,7 @@ func TestForgetDropsAReadUnderWay(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	old := make(chan any, 1)
 	go func() {
-		v, _ := m.Do("k", func() (any, error) {
+		v, _ := m.Do(owner{}, "k", func() (any, error) {
 			close(started)
 			<-release
 			return "before", nil
@@ -146,10 +146,10 @@ func TestForgetDropsAReadUnderWay(t *testing.T) {
 		old <- v
 	}()
 	<-started
-	m.Forget()
+	m.Forget(Stale{reach: everywhere})
 	after := make(chan any, 1)
 	go func() {
-		v, _ := m.Do("k", func() (any, error) { return "after", nil })
+		v, _ := m.Do(owner{}, "k", func() (any, error) { return "after", nil })
 		after <- v
 	}()
 	select {
@@ -164,7 +164,7 @@ func TestForgetDropsAReadUnderWay(t *testing.T) {
 	if v := <-old; v != "before" {
 		t.Fatalf("the read under way got %v, want its own answer", v)
 	}
-	if v, _ := m.Do("k", func() (any, error) { return "again", nil }); v != "after" {
+	if v, _ := m.Do(owner{}, "k", func() (any, error) { return "again", nil }); v != "after" {
 		t.Fatalf("kept %v, want the answer read after Forget", v)
 	}
 }

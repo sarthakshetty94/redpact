@@ -95,15 +95,12 @@ func newState(ctx, runCtx context.Context, p runtimeConfig, starter *runner.Serv
 	// changed drops them before any client hears it.
 	checkouts.CacheReads(listReadTTL)
 	// Boards read git for every checkout off the base branch; History and
-	// the inbox ask for them together. Heard only touches this cache, so
-	// the rest of the service is filled in below.
+	// the inbox ask for them together. Heard only touches this cache and
+	// the one above, so the rest of the service is filled in below.
 	repoService := checkout.NewService(tracked, store.FS{}, checkouts)
 	repoService.CacheBoard(listReadTTL)
 	repoService.Bases = tracked
-	bus.Before = func(e evidence.Event) {
-		checkouts.Heard(e)
-		repoService.Heard(e)
-	}
+	bus.Before = repoService.Heard
 	// Every save goes through the index, so it lists runs without reading
 	// them; it is rebuilt from the records here, once.
 	index := store.NewIndex(st)

@@ -388,7 +388,8 @@ export const DiagramUpdated: EventType = "diagram.updated";
 /**
  * CheckoutChanged: git state of a checkout moved outside a run, such
  * as a commit, a branch switch or staged files; CheckoutID names it,
- * or none when a shared ref moved for a whole repository.
+ * or none when a shared ref moved for a whole repository. RepoID names
+ * the repository; without one, any may have changed.
  */
 export const CheckoutChanged: EventType = "checkout.changed";
 /**
@@ -401,6 +402,7 @@ export interface Event {
   runId?: string;
   reportId?: string;
   projectId?: string;
+  repoId?: string;
   checkoutId?: string;
   test?: string;
   command?: string;

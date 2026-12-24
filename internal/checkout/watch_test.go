@@ -16,9 +16,9 @@ func TestChangeEvent(t *testing.T) {
 		change git.StateChange
 		want   evidence.Event
 	}{
-		{"one worktree", git.StateChange{Repo: "/r", Worktree: "/r/wt"}, evidence.Event{Type: evidence.CheckoutChanged, At: at, CheckoutID: evidence.CheckoutID("/r/wt")}},
-		{"the main worktree", git.StateChange{Repo: "/r", Worktree: "/r"}, evidence.Event{Type: evidence.CheckoutChanged, At: at, CheckoutID: evidence.CheckoutID("/r")}},
-		{"the whole repository", git.StateChange{Repo: "/r"}, evidence.Event{Type: evidence.CheckoutChanged, At: at}},
+		{"one worktree", git.StateChange{Repo: "/r", Worktree: "/r/wt"}, evidence.Event{Type: evidence.CheckoutChanged, At: at, RepoID: evidence.RepoID("/r"), CheckoutID: evidence.CheckoutID("/r/wt")}},
+		{"the main worktree", git.StateChange{Repo: "/r", Worktree: "/r"}, evidence.Event{Type: evidence.CheckoutChanged, At: at, RepoID: evidence.RepoID("/r"), CheckoutID: evidence.CheckoutID("/r")}},
+		{"the whole repository", git.StateChange{Repo: "/r"}, evidence.Event{Type: evidence.CheckoutChanged, At: at, RepoID: evidence.RepoID("/r")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := changeEvent(tc.change, at); !reflect.DeepEqual(got, tc.want) {

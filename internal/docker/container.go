@@ -37,7 +37,9 @@ type Started struct {
 	ID     string
 	// Name is the container's name, its host name on its network.
 	Name string
-	// Ports maps each container port to the host port it is published on.
+	// Host is where the engine's published ports are reached.
+	Host string
+	// Ports maps each container port to the port of Host it is published on.
 	Ports map[int]int
 }
 
@@ -48,19 +50,16 @@ type Docker struct {
 	// Run runs docker and returns its stdout and stderr; nil runs the
 	// docker command on PATH.
 	Run func(ctx context.Context, args ...string) ([]byte, []byte, error)
-	// PublishIP is the host address ports are published on: 127.0.0.1 for
-	// a local engine, empty for every address of a remote one.
-	PublishIP string
+	// Engine names the engine every command goes to and where its ports
+	// are reached; Finder.Engine is one. nil leaves the choice to the
+	// docker command and takes the engine for a local one, for tests.
+	Engine func(context.Context) (Host, error)
 	// Name returns a new container name; nil makes a random one.
 	Name func() string
 }
 
 func (d Docker) run(ctx context.Context, args ...string) ([]byte, error) {
-	run := d.Run
-	if run == nil {
-		run = runDocker
-	}
-	stdout, stderr, err := run(ctx, args...)
+	stdout, stderr, err := d.output(ctx, args...)
 	if err != nil {
 		return nil, commandError(args, stderr, err)
 	}
@@ -72,13 +71,9 @@ func (d Docker) run(ctx context.Context, args ...string) ([]byte, error) {
 func commandError(args []string, stderr []byte, err error) error {
 	msg := strings.TrimSpace(string(stderr))
 	if msg == "" {
-		msg = err.Error()
+		return fmt.Errorf("docker %s: %w", args[0], err)
 	}
 	return fmt.Errorf("docker %s: %s: %w", args[0], msg, err)
-}
-
-func runDocker(ctx context.Context, args ...string) ([]byte, []byte, error) {
-	return runDockerIn(ctx, "", args...)
 }
 
 // Start starts a container in the background.
@@ -130,8 +125,8 @@ func (d Docker) sessionService(ctx context.Context, s Spec) (Started, error) {
 					return Started{}, err
 				}
 			}
-			ports, err := d.ports(ctx, c.ID)
-			return Started{ID: c.ID, Name: name, Ports: ports, Reused: true}, err
+			host, ports, err := d.ports(ctx, c.ID)
+			return Started{ID: c.ID, Name: name, Host: host, Ports: ports, Reused: true}, err
 		}
 		if err := d.Remove(ctx, c.ID); err != nil {
 			return Started{}, err
@@ -162,7 +157,11 @@ func (d Docker) createService(ctx context.Context, s Spec, name string, kept boo
 	for _, k := range sorted(s.Env) {
 		args = append(args, "-e", k+"="+s.Env[k])
 	}
-	args = append(args, d.publish(s.Ports)...)
+	publish, err := d.publish(ctx, s.Ports)
+	if err != nil {
+		return Started{}, err
+	}
+	args = append(args, publish...)
 	for _, m := range s.Mounts {
 		mount := "type=bind,source=" + m.Source + ",target=" + m.Target
 		if m.ReadOnly {
@@ -191,38 +190,48 @@ func (d Docker) createService(ctx context.Context, s Spec, name string, kept boo
 			return Started{}, err
 		}
 	}
-	ports, err := d.ports(ctx, id)
+	host, ports, err := d.ports(ctx, id)
 	if err != nil {
 		_ = d.Remove(context.WithoutCancel(ctx), id)
 		return Started{}, err
 	}
-	return Started{ID: id, Name: name, Ports: ports}, nil
+	return Started{ID: id, Name: name, Host: host, Ports: ports}, nil
 }
 
-// publish asks docker to publish ports on random host ports, on PublishIP
-// when it is set.
-func (d Docker) publish(ports []int) []string {
-	var args []string
-	for _, p := range ports {
-		publish := strconv.Itoa(p)
-		if d.PublishIP != "" {
-			publish = d.PublishIP + "::" + publish
-		}
-		args = append(args, "-p", publish)
+// publish asks docker to publish ports on random host ports, on the address
+// the engine's ports are to be reached at.
+func (d Docker) publish(ctx context.Context, ports []int) ([]string, error) {
+	if len(ports) == 0 {
+		return nil, nil
 	}
-	return args
-}
-
-func (d Docker) ports(ctx context.Context, id string) (map[int]int, error) {
-	out, err := d.run(ctx, "inspect", "-f", "{{json .NetworkSettings.Ports}}", id)
+	h, err := d.host(ctx)
 	if err != nil {
 		return nil, err
 	}
+	_, ip := h.Published()
+	var args []string
+	for _, p := range ports {
+		publish := strconv.Itoa(p)
+		if ip != "" {
+			publish = ip + "::" + publish
+		}
+		args = append(args, "-p", publish)
+	}
+	return args, nil
+}
+
+// ports are a container's published ports and the host they are reached at.
+func (d Docker) ports(ctx context.Context, id string) (string, map[int]int, error) {
+	out, err := d.run(ctx, "inspect", "-f", "{{json .NetworkSettings.Ports}}", id)
+	if err != nil {
+		return "", nil, err
+	}
 	var raw portBindings
 	if err := json.Unmarshal(out, &raw); err != nil {
-		return nil, fmt.Errorf("docker inspect %s: %w", id, err)
+		return "", nil, fmt.Errorf("docker inspect %s: %w", id, err)
 	}
-	return raw.tcp(), nil
+	host, err := d.portHost(ctx)
+	return host, raw.tcp(), err
 }
 
 type portBindings map[string][]struct {
@@ -271,11 +280,7 @@ func (d Docker) Running(ctx context.Context, id string) (bool, error) {
 // Logs returns the last lines a container printed, or "" when they cannot
 // be read.
 func (d Docker) Logs(ctx context.Context, id string, lines int) string {
-	run := d.Run
-	if run == nil {
-		run = runDocker
-	}
-	stdout, stderr, _ := run(ctx, "logs", "--tail", strconv.Itoa(lines), id)
+	stdout, stderr, _ := d.output(ctx, "logs", "--tail", strconv.Itoa(lines), id)
 	return strings.TrimSpace(string(stdout) + string(stderr))
 }
 

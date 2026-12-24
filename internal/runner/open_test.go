@@ -89,6 +89,10 @@ func (e *fakeWorkspaceEngine) Remove(_ context.Context, id string) error {
 	return nil
 }
 
+func (e *fakeWorkspaceEngine) Volume(id, dir string) docker.Workspace {
+	return docker.Workspace{ID: id, Dir: dir}
+}
+
 type fakeScratch struct{ made, removed []string }
 
 func (s *fakeScratch) MkdirTemp() (string, error) {

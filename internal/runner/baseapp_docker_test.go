@@ -62,7 +62,7 @@ func TestBaseAppInDocker(t *testing.T) {
 	gitRun("add", ".")
 	gitRun("commit", "-q", "-m", "v1")
 
-	engine := docker.Docker{PublishIP: "127.0.0.1"}
+	engine := docker.Docker{}
 	apps := &BaseApps{
 		Refs:   NewBaseline(git.CLI{}, nil, filepath.Join(home, "base")),
 		Git:    git.CLI{},

@@ -16,7 +16,9 @@ type Container struct {
 	Labels map[string]string
 	// State is the engine's: created, running, paused, restarting,
 	// removing, exited or dead.
-	State     string
+	State string
+	// Host is where the engine's published ports are reached.
+	Host      string
 	Ports     map[int]int
 	CreatedAt time.Time
 }
@@ -71,9 +73,13 @@ func (d Docker) Containers(ctx context.Context, labels map[string]string) ([]Con
 	if err := json.Unmarshal(out, &raw); err != nil {
 		return nil, fmt.Errorf("docker inspect: %w", err)
 	}
+	host, err := d.portHost(ctx)
+	if err != nil {
+		return nil, err
+	}
 	found := make([]Container, 0, len(raw))
 	for _, r := range raw {
-		found = append(found, Container{ID: r.ID, Labels: orEmpty(r.Config.Labels), State: r.State.Status, Ports: r.NetworkSettings.Ports.tcp(), CreatedAt: r.Created})
+		found = append(found, Container{ID: r.ID, Labels: orEmpty(r.Config.Labels), State: r.State.Status, Host: host, Ports: r.NetworkSettings.Ports.tcp(), CreatedAt: r.Created})
 	}
 	return found, nil
 }

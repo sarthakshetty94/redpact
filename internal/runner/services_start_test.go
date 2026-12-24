@@ -146,7 +146,7 @@ func (c *fakeServiceContainers) Start(_ context.Context, spec docker.Spec) (dock
 		ports[p] = 50000 + i
 	}
 	svc := spec.Labels[docker.LabelService]
-	return docker.Started{ID: "c-" + svc, Name: "redpact-" + svc, Ports: ports, Reused: c.reuse}, nil
+	return docker.Started{ID: "c-" + svc, Name: "redpact-" + svc, Host: "localhost", Ports: ports, Reused: c.reuse}, nil
 }
 
 func (c *fakeServiceContainers) Exec(ctx context.Context, _ string, _ []string) (int, error) {
@@ -296,7 +296,7 @@ func newFixture() fixture {
 	network := &fakeNetwork{log: &sh.log}
 	svc := &Services{
 		Lists: fakeLists{"community": list}, Git: fakeServicesGit{base: "abc123", detached: detached}, Files: files, Compose: fakeCompose{read: read},
-		Containers: c, Shell: sh, Network: network, Locks: locks, AppsDir: "/apps", PortHost: "localhost",
+		Containers: c, Shell: sh, Network: network, Locks: locks, AppsDir: "/apps",
 		Labels: map[string]string{"redpact.home": "h1"}, Poll: time.Millisecond,
 		Now: func() time.Time { clock = clock.Add(time.Second); return clock },
 	}

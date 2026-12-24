@@ -2,9 +2,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ThemeChoice, useTheme } from "@/components/app/theme";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import type { TestListed } from "@/api/generated/config";
-type Command = Pick<TestListed, "name" | "command" | "dir" | "uses"> & Partial<Pick<TestListed, "timeout">>;
+import { Row, TestCommands, type Command } from "../test-commands";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -13,17 +11,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-4 text-lg font-semibold tracking-tight">{title}</h2>
       <div className="divide-y">{children}</div>
     </section>
-  );
-}
-function Row({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
-      <div>
-        <p className="font-medium break-all">{label}</p>
-        {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
-      </div>
-      {children}
-    </div>
   );
 }
 export function General({ customLayout = true }: { customLayout?: boolean }) {
@@ -119,31 +106,5 @@ export function Environment({ names, image }: { names: string[]; image?: string 
         </ul>
       )}
     </Section>
-  );
-}
-
-export function TestCommands({ tests }: { tests: Command[] }) {
-  return (
-    <div className="divide-y">
-      {tests.length ? (
-        tests.map((test) => (
-          <Row
-            key={test.name}
-            label={test.name}
-            description={[test.dir ?? "Repository root", test.timeout, test.uses?.length ? "Uses " + test.uses.join(", ") : ""]
-              .filter(Boolean)
-              .join(" · ")}
-          >
-            <code className="rounded-md bg-muted px-2 py-1 text-xs break-all">{test.command}</code>
-          </Row>
-        ))
-      ) : (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>No tests configured</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      )}
-    </div>
   );
 }

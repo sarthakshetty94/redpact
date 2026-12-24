@@ -36,7 +36,7 @@ it("registers the graph and both detail views", async () => {
 });
 
 it("shows a compact history with persistent detail tabs and keyboard navigation", async () => {
-  const { graph, read } = await import("./git-data");
+  const { graph, read } = await import("../git-data");
   render(<GitGraph graph={graph} read={read} />);
   expect(screen.getByText("Description")).toBeDefined();
   expect(screen.getByRole("region", { name: "Commit history" }).tabIndex).toBe(0);
@@ -51,7 +51,7 @@ it("shows a compact history with persistent detail tabs and keyboard navigation"
 
 it("browses only changed files by folder and replaces the active diff", async () => {
   const { CommitDetail } = await import("../git-graph");
-  const { graph } = await import("./git-data");
+  const { graph } = await import("../git-data");
   const read = async () => ({
     total: { changed: 3, insertions: 9, deletions: 4 },
     truncated: true,
@@ -82,7 +82,7 @@ it("browses only changed files by folder and replaces the active diff", async ()
 
 it("links the file tree tab to one panel ID", async () => {
   const { CommitDetail } = await import("../git-graph");
-  const { graph, read } = await import("./git-data");
+  const { graph, read } = await import("../git-data");
   render(<CommitDetail read={read} repoId={graph.repoId} commit={graph.commits[0]} initial="File tree" />);
   const id = screen.getByRole("tab", { name: "File tree" }).getAttribute("aria-controls");
   expect(id).not.toMatch(/\s/);
@@ -97,7 +97,7 @@ it("remembers the history height", async () => {
     setItem: (key: string, value: string) => saved.set(key, value),
     removeItem: (key: string) => saved.delete(key),
   });
-  const { graph, read } = await import("./git-data");
+  const { graph, read } = await import("../git-data");
   const handle = () => screen.getByRole("separator", { name: "History height" });
   render(<GitGraph graph={graph} read={read} />);
   fireEvent.keyDown(handle(), { key: "ArrowDown" });

@@ -6,4 +6,6 @@ Use `npx shadcn add <component>` to add official components. For a community com
 
 Run `npm run storybook` here to browse the [local catalog](http://127.0.0.1:6006). The theme toolbar switches between light and dark. The [component manifest](http://127.0.0.1:6006/manifests/components.json) exposes component metadata and usage examples for coding tools. The [story index](http://127.0.0.1:6006/index.json) lists individual previews.
 
+`src/components/app/catalog/` holds only stories, their tests and screens that exist only in Storybook, such as proposals. App code never imports from it: when the app starts using a screen, move its component up to `src/components/app/` and leave the story in `catalog/`.
+
 Keep typed `*.stories.tsx` examples beside their components with a `component` reference and the `autodocs` tag. Reuse the stories in Vitest with `composeStories`. Run `npm run build-storybook` to generate the standalone catalog in `storybook-static/`.

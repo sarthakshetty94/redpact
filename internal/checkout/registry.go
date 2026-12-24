@@ -77,7 +77,7 @@ type Registry struct {
 	// added keeps the worktrees added by path; nil keeps none.
 	added Added
 	// reads keeps List's git answers for a moment; nil keeps none.
-	reads *Cache
+	reads *listReads
 }
 
 // tested is the code and the base branch commit of a checkout's last

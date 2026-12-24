@@ -23,13 +23,11 @@ type SessionEngine interface {
 }
 
 // SessionServices lists the services a checkout's session keeps, and
-// starts the stopped ones again. List needs Engine, Home and PortHost.
+// starts the stopped ones again. List needs Engine and Home.
 type SessionServices struct {
 	Engine SessionEngine
 	// Home is the data folder's ID, the value of docker.LabelHome.
 	Home string
-	// PortHost is where published ports are reached.
-	PortHost string
 	// Services knows when a service is ready.
 	Services *Services
 	// Uses records a start, so the session's idle time counts from it.
@@ -106,7 +104,7 @@ func (s SessionServices) session(items []docker.Container) KeptServices {
 		case item.State == "running":
 			ports := map[int]string{}
 			for port, published := range item.Ports {
-				ports[port] = net.JoinHostPort(s.PortHost, strconv.Itoa(published))
+				ports[port] = net.JoinHostPort(item.Host, strconv.Itoa(published))
 			}
 			out.Running[name] = ports
 		case item.Stopped():
@@ -167,10 +165,10 @@ func (s SessionServices) Start(ctx context.Context, root string) (KeptServices, 
 			errs[i] = fmt.Errorf("%s: %w", name, err)
 			continue
 		}
-		ep := config.Endpoint{Host: s.PortHost}
+		var ep config.Endpoint
 		for _, item := range items {
 			if item.ID == c.ID {
-				ep.Ports = item.Ports
+				ep = config.Endpoint{Host: item.Host, Ports: item.Ports}
 			}
 		}
 		wg.Go(func() {

@@ -58,7 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// The runtime then watches for no builds either.
 		updates.FromSource = true
 	}
-	tests := testRunner("", nil)
+	tests := testRunner("", nil, nil)
 	env := cli.Env{
 		Dir:     dir,
 		Stdout:  stdout,
@@ -90,10 +90,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// Without a data folder only the repository's settings apply.
 		machineHome = ""
 	}
-	// One per process, so every run in it shares the build locks.
+	// One of each per process: every run in it shares the build locks, and
+	// everything that needs Docker uses the engine doctor names.
+	var engine *docker.Finder
 	var services *runner.Services
 	if err == nil {
-		services = newServices(home)
+		engine = dockerFinder(home)
+		services = newServices(home, engine)
 	}
 	env.ReportStyle = report.Preferences{Home: machineHome, Settings: tests.Settings}.Style
 	if err != nil {
@@ -112,7 +115,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if exeErr == nil {
 		env.Updater = cli.RuntimeUpdater{Updater: updates, Home: home, Spawn: api.Spawner(home), Log: stderr}
 	}
-	env.Doctor = checkup(dockerFinder(home))
+	env.Doctor = checkup(engine)
 	connect := api.Connector{Home: home, Version: current, Spawn: api.Spawner(home)}.Connect
 	env.Explore = cli.Explorer{Records: cli.RuntimeExplorations{Connect: connect}}.Run
 	env.Reporter = cli.RuntimeReporter{Connect: connect}
@@ -125,14 +128,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 	env.Projects = cli.RuntimeProjects{Connect: connect}
 	env.Tester = cli.RuntimeTester{Connect: connect, Env: os.Environ()}
 	if os.Getenv(noRuntimeEnv) == "1" {
-		env.Tester = api.LocalTester{Recorder: recorder(home, services), Env: os.Environ()}
+		env.Tester = api.LocalTester{Recorder: recorder(home, services, engine), Env: os.Environ()}
 	}
 	// An agent's sandbox needs the data folder by an absolute path.
 	dataDir, absErr := filepath.Abs(home)
 	if absErr != nil {
 		dataDir = home
 	}
-	p := runtimeConfig{home: home, dataDir: dataDir, userHome: userHome, version: current, updates: updates}
+	p := runtimeConfig{home: home, dataDir: dataDir, userHome: userHome, version: current, updates: updates, engine: engine}
 	env.Serve = func(ctx context.Context) error { return serve(ctx, p, services, stderr) }
 	env.Open = cli.RuntimeOpener{
 		Connect: connect,
@@ -144,31 +147,31 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // setupService checks proposed settings and keeps the checks in the data
 // folder.
-func setupService(home string, services *runner.Services) setup.Service {
+func setupService(home string, services *runner.Services, engine *docker.Finder) setup.Service {
 	return setup.Service{
 		Worktree: git.CLI{},
 		Files:    store.FS{},
 		Scanner:  setup.FileScanner{},
-		Runner:   testRunner(home, services),
+		Runner:   testRunner(home, services, engine),
 		Checks:   store.New(home),
 		Clock:    systemClock{},
 	}
 }
 
 // projectLists sets projects up and keeps their lists in the data folder.
-func projectLists(home string) setup.Lists {
+func projectLists(home string, engine *docker.Finder) setup.Lists {
 	return setup.Lists{
 		Repos:   git.CLI{},
 		Files:   store.FS{},
-		Compose: docker.Reader{},
+		Compose: docker.Reader{Host: engine.Configured()},
 		Store:   store.New(home),
 		Clock:   systemClock{},
 	}
 }
 
 // testRunner runs tests; with a data folder, they also get the
-// repository's local values, services and workspace containers.
-func testRunner(home string, services *runner.Services) runner.Tester {
+// repository's local values, services and workspace containers on engine.
+func testRunner(home string, services *runner.Services, engine *docker.Finder) runner.Tester {
 	s := runner.Tester{
 		Worktree: git.CLI{},
 		Files:    store.FS{},
@@ -179,7 +182,7 @@ func testRunner(home string, services *runner.Services) runner.Tester {
 		s.Locals = locals(home)
 		s.Services = services
 		s.Containers = &runner.Opener{
-			Engine:  docker.Docker{},
+			Engine:  docker.Docker{Engine: engine.Engine},
 			Git:     git.CLI{},
 			Scratch: runner.HostScratch{},
 			Repo:    git.CLI{},
@@ -203,22 +206,14 @@ func dockerFinder(home string) *docker.Finder {
 
 // checkup is what `redpact doctor` runs.
 func checkup(finder *docker.Finder) setup.DoctorService {
-	return setup.DoctorService{System: proc.System{}, Settings: testRunner("", nil), Docker: finder, OS: runtime.GOOS}
-}
-
-// dockerEnv is the engine DOCKER_HOST names, empty for a local socket;
-// where published ports are reached follows it.
-func dockerEnv() docker.Host {
-	return docker.Host{Addr: os.Getenv("DOCKER_HOST")}
+	return setup.DoctorService{System: proc.System{}, Settings: testRunner("", nil, nil), Docker: finder, OS: runtime.GOOS}
 }
 
 // sessionServices lists and starts the services worktrees' sessions keep.
-func sessionServices(home string, services *runner.Services) runner.SessionServices {
-	host, _ := dockerEnv().Published()
+func sessionServices(home string, services *runner.Services, engine *docker.Finder) runner.SessionServices {
 	return runner.SessionServices{
-		Engine:   docker.Docker{},
+		Engine:   docker.Docker{Engine: engine.Engine},
 		Home:     evidence.RepoID(home),
-		PortHost: host,
 		Services: services,
 		Uses:     store.New(home).Uses(),
 		TryLock:  store.New(home).TryLockSession,
@@ -226,59 +221,57 @@ func sessionServices(home string, services *runner.Services) runner.SessionServi
 }
 
 // newServices starts the services tests name with uses.
-func newServices(home string) *runner.Services {
-	host, publish := dockerEnv().Published()
+func newServices(home string, engine *docker.Finder) *runner.Services {
 	return &runner.Services{
 		Lists:   store.New(home),
 		Git:     git.CLI{},
 		Files:   store.FS{},
-		Compose: docker.Reader{},
+		Compose: docker.Reader{Host: engine.Configured()},
 		Containers: docker.Docker{
-			PublishIP:   publish,
+			Engine:      engine.Engine,
 			SnapshotDir: store.New(home).SnapshotDir(),
 			LockBuilder: store.New(home).LockSession,
 		},
-		Shell:    proc.Shell{},
-		Network:  runner.PortChecker{},
-		Locks:    store.FS{},
-		AppsDir:  store.New(home).AppsDir(),
-		Labels:   map[string]string{docker.LabelHome: evidence.RepoID(home)},
-		PortHost: host,
-		BaseDir:  store.New(home).BaseDir(),
+		Shell:   proc.Shell{},
+		Network: runner.PortChecker{},
+		Locks:   store.FS{},
+		AppsDir: store.New(home).AppsDir(),
+		Labels:  map[string]string{docker.LabelHome: evidence.RepoID(home)},
+		BaseDir: store.New(home).BaseDir(),
 	}
 }
 
 // baseApps keeps repositories' apps running at the tip of their base
 // branch, in containers beside the base worktrees.
-func baseApps(home string, services *runner.Services, events evidence.Publisher, log io.Writer) *runner.BaseApps {
-	host, publish := dockerEnv().Published()
-	engine := docker.Docker{PublishIP: publish}
+func baseApps(ctx context.Context, home string, services *runner.Services, finder *docker.Finder, events evidence.Publisher, log io.Writer) *runner.BaseApps {
+	engine := docker.Docker{Engine: finder.Engine}
 	return &runner.BaseApps{
-		Refs:     runner.NewBaseline(git.CLI{}, nil, store.New(home).BaseDir()),
-		Git:      git.CLI{},
-		Files:    store.FS{},
-		Engine:   engine,
-		Copy:     runner.CopyInto(git.CLI{}, func(id string) runner.WorkspaceVolume { return engine.Volume(id, config.WorkspaceDir) }),
-		Deps:     services,
-		Locals:   locals(home),
-		Wants:    store.New(home).BaseApps(),
-		Ports:    store.New(home).BaseAppPorts(),
-		HTTP:     runner.PortChecker{},
-		Clock:    systemClock{},
-		Events:   events,
-		Home:     evidence.RepoID(home),
-		Dir:      store.New(home).BaseDir(),
-		PortHost: host,
+		Refs:   runner.NewBaseline(git.CLI{}, nil, store.New(home).BaseDir()),
+		Git:    git.CLI{},
+		Files:  store.FS{},
+		Engine: engine,
+		Copy:   runner.CopyInto(git.CLI{}, func(id string) runner.WorkspaceVolume { return engine.Volume(id, config.WorkspaceDir) }),
+		Deps:   services,
+		Locals: locals(home),
+		Wants:  store.New(home).BaseApps(),
+		Ports:  store.New(home).BaseAppPorts(),
+		HTTP:   runner.PortChecker{},
+		Clock:  systemClock{},
+		Events: events,
+		Home:   evidence.RepoID(home),
+		Dir:    store.New(home).BaseDir(),
+		// Read once: an engine at another host shows after a restart.
+		PortHost: finder.PortHost(ctx),
 		Log:      log,
 	}
 }
 
 // sweeper cleans up the data folder's resources on the engine; runs says
 // which runs are queued or running.
-func sweeper(home string, runs runner.Runs, log io.Writer) *runner.Sweeper {
+func sweeper(home string, engine *docker.Finder, runs runner.Runs, log io.Writer) *runner.Sweeper {
 	return &runner.Sweeper{
 		Home:     evidence.RepoID(home),
-		Engine:   docker.Docker{},
+		Engine:   docker.Docker{Engine: engine.Engine},
 		Runs:     runs,
 		Uses:     store.New(home).Uses(),
 		Paths:    store.FS{},
@@ -297,8 +290,8 @@ func locals(home string) setup.VaultService {
 // recorder runs tests in this process and records them in the data folder.
 // Only recorded runs read what changed since the base: checks that merely
 // plan a run need not pay for it.
-func recorder(home string, services *runner.Services) runner.Recorder {
-	tests := testRunner(home, services)
+func recorder(home string, services *runner.Services, engine *docker.Finder) runner.Recorder {
+	tests := testRunner(home, services, engine)
 	tests.Changes = git.CLI{}
 	return runner.Recorder{
 		Runner:   tests,
@@ -307,6 +300,6 @@ func recorder(home string, services *runner.Services) runner.Recorder {
 		Clock:    systemClock{},
 		Random:   rand.Reader,
 		// Base worktrees are a cache: they can be made again.
-		Base: runner.NewBaseline(git.CLI{}, testRunner(home, services), store.New(home).BaseDir()),
+		Base: runner.NewBaseline(git.CLI{}, testRunner(home, services, engine), store.New(home).BaseDir()),
 	}
 }

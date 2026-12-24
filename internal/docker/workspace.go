@@ -9,7 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -23,6 +22,8 @@ import (
 type Workspace struct {
 	ID  string
 	Dir string
+	// Docker reaches the container's engine.
+	Docker Docker
 }
 
 func (w Workspace) marker() string { return path.Join(w.Dir, evidence.SyncMarker) }
@@ -114,18 +115,20 @@ func (w Workspace) exec(ctx context.Context, stdin io.Reader, cmd ...string) ([]
 	if stdin != nil {
 		args = append(args, "-i")
 	}
-	c := exec.CommandContext(ctx, "docker", append(append(args, w.ID), cmd...)...)
+	c, err := w.Docker.command(ctx, append(append(args, w.ID), cmd...)...)
+	if err != nil {
+		return nil, err
+	}
 	c.Stdin = stdin
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-	if err := c.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
+	stdout, stderr, err := capture(c)
+	if err != nil {
+		msg := strings.TrimSpace(string(stderr))
 		if msg == "" {
 			msg = err.Error()
 		}
 		return nil, fmt.Errorf("docker exec %s: %s: %w", cmd[0], msg, err)
 	}
-	return stdout.Bytes(), nil
+	return stdout, nil
 }
 
 func writeTar(out io.Writer, root string, paths []string) error {

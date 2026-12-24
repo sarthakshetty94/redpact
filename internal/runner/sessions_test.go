@@ -16,8 +16,8 @@ import (
 func TestSessionServicesList(t *testing.T) {
 	const root = "/repo/wt"
 	checkout := evidence.CheckoutID(root)
-	kept := func(id, service, state string, ports map[int]int, owner string) docker.Container {
-		return docker.Container{ID: id, State: state, Ports: ports, Labels: map[string]string{
+	kept := func(id, service, state, host string, ports map[int]int, owner string) docker.Container {
+		return docker.Container{ID: id, State: state, Host: host, Ports: ports, Labels: map[string]string{
 			docker.LabelHome: home, docker.LabelCheckout: owner, docker.LabelKind: docker.KindService,
 			docker.LabelKeep: string(config.KeepSession), docker.LabelService: service,
 		}}
@@ -26,51 +26,46 @@ func TestSessionServicesList(t *testing.T) {
 		name       string
 		containers []docker.Container
 		listErr    error
-		portHost   string
 		want       KeptServices
 		wantErr    bool
 	}{
 		{
-			name:       "a kept service's ports at the port host",
-			containers: []docker.Container{kept("c1", "redis", "running", map[int]int{6379: 49152}, checkout)},
-			portHost:   "127.0.0.1",
+			name:       "a kept service's ports at the engine's host",
+			containers: []docker.Container{kept("c1", "redis", "running", "127.0.0.1", map[int]int{6379: 49152}, checkout)},
 			want:       KeptServices{Running: map[string]map[int]string{"redis": {6379: "127.0.0.1:49152"}}},
 		},
 		{
 			name:       "an IPv6 host is bracketed",
-			containers: []docker.Container{kept("c1", "pg", "running", map[int]int{5432: 5433}, checkout)},
-			portHost:   "::1",
+			containers: []docker.Container{kept("c1", "pg", "running", "::1", map[int]int{5432: 5433}, checkout)},
 			want:       KeptServices{Running: map[string]map[int]string{"pg": {5432: "[::1]:5433"}}},
 		},
 		{
 			name: "stopped services are named in order, apart from running ones",
 			containers: []docker.Container{
-				kept("c1", "redis", "exited", nil, checkout),
-				kept("c2", "pg", "running", map[int]int{5432: 5433}, checkout),
-				kept("c3", "mysql", "exited", nil, checkout),
+				kept("c1", "redis", "exited", "127.0.0.1", nil, checkout),
+				kept("c2", "pg", "running", "127.0.0.1", map[int]int{5432: 5433}, checkout),
+				kept("c3", "mysql", "exited", "127.0.0.1", nil, checkout),
 			},
-			portHost: "127.0.0.1",
-			want:     KeptServices{Running: map[string]map[int]string{"pg": {5432: "127.0.0.1:5433"}}, Stopped: []string{"mysql", "redis"}},
+			want: KeptServices{Running: map[string]map[int]string{"pg": {5432: "127.0.0.1:5433"}}, Stopped: []string{"mysql", "redis"}},
 		},
 		{
 			// A created container may hold half a snapshot; only a run,
 			// which makes it anew, may use it.
 			name: "unnamed, half-made and other checkouts' services are left out",
 			containers: []docker.Container{
-				kept("c1", "redis", "created", nil, checkout),
-				kept("c2", "", "running", map[int]int{80: 8080}, checkout),
-				kept("c3", "redis", "running", map[int]int{6379: 49153}, "other"),
-				kept("c4", "", "exited", nil, checkout),
+				kept("c1", "redis", "created", "127.0.0.1", nil, checkout),
+				kept("c2", "", "running", "127.0.0.1", map[int]int{80: 8080}, checkout),
+				kept("c3", "redis", "running", "127.0.0.1", map[int]int{6379: 49153}, "other"),
+				kept("c4", "", "exited", "127.0.0.1", nil, checkout),
 			},
-			portHost: "127.0.0.1",
-			want:     KeptServices{Running: map[string]map[int]string{}},
+			want: KeptServices{Running: map[string]map[int]string{}},
 		},
 		{name: "the engine cannot list", listErr: errors.New("docker is not running"), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := &fakeSessionEngine{fakeEngine: fakeEngine{containers: tt.containers, listErr: tt.listErr}}
-			got, err := SessionServices{Engine: e, Home: home, PortHost: tt.portHost}.List(context.Background(), root)
+			got, err := SessionServices{Engine: e, Home: home}.List(context.Background(), root)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("List error = %v, want error %v", err, tt.wantErr)
 			}
@@ -112,7 +107,7 @@ func TestSessionServicesStart(t *testing.T) {
 	const root = "/wt/ca"
 	checkout := evidence.CheckoutID(root)
 	kept := func(id, service, state string, ports map[int]int) docker.Container {
-		return docker.Container{ID: id, State: state, Ports: ports, Labels: map[string]string{
+		return docker.Container{ID: id, State: state, Host: "localhost", Ports: ports, Labels: map[string]string{
 			docker.LabelHome: home, docker.LabelCheckout: checkout, docker.LabelKind: docker.KindService,
 			docker.LabelKeep: string(config.KeepSession), docker.LabelService: service,
 		}}
@@ -184,7 +179,7 @@ func TestSessionServicesStart(t *testing.T) {
 					t.Error("the use was recorded without the lock")
 				}
 			}}
-			s := SessionServices{Engine: e, Home: home, PortHost: "localhost", Services: f.svc, Uses: used,
+			s := SessionServices{Engine: e, Home: home, Services: f.svc, Uses: used,
 				TryLock: func(id string) (func(), bool, error) {
 					if id != evidence.CheckoutID(at) {
 						t.Errorf("locked %s", id)

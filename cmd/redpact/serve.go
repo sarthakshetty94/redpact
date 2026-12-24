@@ -15,6 +15,7 @@ import (
 	"github.com/wo658/redpact/internal/api"
 	"github.com/wo658/redpact/internal/checkout"
 	"github.com/wo658/redpact/internal/diagram"
+	"github.com/wo658/redpact/internal/docker"
 	"github.com/wo658/redpact/internal/evidence"
 	"github.com/wo658/redpact/internal/git"
 	"github.com/wo658/redpact/internal/proc"
@@ -60,6 +61,8 @@ type runtimeConfig struct {
 	// updates follows the published builds; a build from source never
 	// asks.
 	updates setup.UpdateService
+	// engine finds the Docker engine everything in the runtime uses.
+	engine *docker.Finder
 }
 
 // runtimeState is what the runtime knows about checkouts, repositories and
@@ -104,7 +107,7 @@ func newState(ctx, runCtx context.Context, p runtimeConfig, starter *runner.Serv
 	// Every save goes through the index, so it lists runs without reading
 	// them; it is rebuilt from the records here, once.
 	index := store.NewIndex(st)
-	rec := recorder(home, starter)
+	rec := recorder(home, starter, p.engine)
 	rec.Store = index
 	rec.Records = index
 	if runs, err := index.Load(); err == nil {
@@ -152,14 +155,14 @@ func newCleanup(p runtimeConfig, state runtimeState, stderr io.Writer) *runner.S
 		Runs:      func() ([]evidence.Run, error) { return state.index.Latest("", 0), nil },
 		Load:      store.New(p.home).LoadRun,
 	}
-	return sweeper(p.home, live, stderr)
+	return sweeper(p.home, p.engine, live, stderr)
 }
 
 // newDeliveries lands reports. Deliveries end with a signal like runs do,
 // and a shutdown request waits for them. plugin is the merge agent's.
 func newDeliveries(runCtx context.Context, p runtimeConfig, state runtimeState, reports *report.Service, agents *agent.Launcher, cleanup *runner.Sweeper, plugin string) *report.Merger {
 	home := p.home
-	prefs := report.Preferences{Home: home, Settings: testRunner("", nil).Settings}
+	prefs := report.Preferences{Home: home, Settings: testRunner("", nil, nil).Settings}
 	return report.NewMerger(runCtx, report.MergeDeps{
 		Git:             git.CLI{},
 		OnMerged:        cleanup.AfterMerge,
@@ -238,7 +241,6 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 	entryPlugin, mergePlugin := unpackPlugins(stderr)
 	deliveries := newDeliveries(runCtx, p, state, reports, agents, cleanup, mergePlugin)
 	asks := newAsker(runCtx, p, state, reports, agents, entryPlugin)
-	findDocker := dockerFinder(home)
 	diagrams := diagram.NewService(diagram.Deps{
 		Git:       git.CLI{},
 		ProjectOf: state.repos.ProjectOf,
@@ -254,7 +256,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 	// One cached check serves the environment banner and the services'
 	// health.
 	environment := &setup.DoctorWatch{
-		Machine:   checkup(dockerFinder(home)),
+		Machine:   checkup(p.engine),
 		Checkouts: state.checkouts,
 		Files:     store.FS{},
 		Runtime:   setup.Runtime{Version: p.version, OS: runtime.GOOS, Arch: runtime.GOARCH, PID: os.Getpid(), StartedAt: s.At},
@@ -268,7 +270,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 		Now:     time.Now,
 		Restart: s.Restart,
 	}
-	apps := baseApps(home, starter, state.bus, stderr)
+	apps := baseApps(ctx, home, starter, p.engine, state.bus, stderr)
 	release := background{
 		cleanup:    cleanup,
 		asks:       asks,
@@ -297,21 +299,21 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 			Skills:       skillCatalog,
 			SignIns:      signIns(home),
 			Environment:  environment,
-			Setup:        setupService(home, starter),
-			Lists:        projectLists(home),
+			Setup:        setupService(home, starter, p.engine),
+			Lists:        projectLists(home, p.engine),
 			Environ:      os.Environ(),
 			Updates:      updates,
 			Releaser:     cleanup,
 			BaseApps:     apps,
 			WorktreeApps: &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses()},
 			Web:          web.FS(),
-			Docker:       findDocker,
+			Docker:       p.engine,
 			Reveal:       proc.Reveal,
 			Settings:     st,
 			LocalValues:  locals(home),
 			Explorer:     runner.Explorer{Store: st, Git: git.CLI{}, Clock: systemClock{}},
-			Services:     sessionServices(home, starter),
-			Worktrees:    testRunner("", nil),
+			Services:     sessionServices(home, starter, p.engine),
+			Worktrees:    testRunner("", nil, nil),
 		},
 		Questions:  asks,
 		Deliveries: deliveries,

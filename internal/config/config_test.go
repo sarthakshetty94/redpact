@@ -167,10 +167,13 @@ func TestParseApp(t *testing.T) {
 	s, _, err := Parse([]byte(`{
   "tests": {"e2e": {"mode": "in-process", "command": "npm run e2e"}},
   "app": {"build": "./gradlew bootJar", "command": "java -jar build/libs/app.jar", "dir": "server",
-          "env": {"SERVER_PORT": "{port}"}, "ready": {"path": "/health", "timeout": "90s"}}
+          "env": {"SERVER_PORT": "{port}"}, "ready": {"path": "/health", "timeout": "90s"}, "rebuildOnCommit": true}
 }`))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if s.App == nil || !s.App.RebuildOnCommit {
+		t.Fatalf("app = %+v, want rebuildOnCommit", s.App)
 	}
 	want := App{Build: "./gradlew bootJar", Command: "java -jar build/libs/app.jar", Dir: "server",
 		Env: map[string]string{"SERVER_PORT": "{port}"}, ReadyPath: "/health", ReadyTimeout: 90 * time.Second}
@@ -179,7 +182,7 @@ func TestParseApp(t *testing.T) {
 		t.Fatalf("app = %+v", s.App)
 	}
 	s, _, err = Parse([]byte(`{"tests": {"u": {"mode": "in-process", "command": "x"}}, "app": {"command": "serve"}}`))
-	if err != nil || s.App.ReadyTimeout != DefaultReadyTimeout || s.App.ReadyPath != "" {
+	if err != nil || s.App.ReadyTimeout != DefaultReadyTimeout || s.App.ReadyPath != "" || s.App.RebuildOnCommit {
 		t.Fatalf("defaults: %+v, %v", s.App, err)
 	}
 }

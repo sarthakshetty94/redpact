@@ -79,7 +79,8 @@
             "path": { "type": "string", "pattern": "^/", "description": "HTTP path that must answer below 400. Without it Redpact waits for the port to accept connections." },
             "timeout": { "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$", "default": "60s" }
           }
-        }
+        },
+        "rebuildOnCommit": { "type": "boolean", "default": false, "description": "When a person runs the app from a worktree, builds and starts it again from the worktree's files after a commit there that changes its code. Uncommitted edits never do. The app is down while it is built." }
       }
     },
     "workspace": {

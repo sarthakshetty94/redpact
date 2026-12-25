@@ -28,6 +28,9 @@ const (
 	// by the repository's ID, and LabelCommit the commit it runs.
 	LabelBaseApp = "redpact.baseapp"
 	LabelCommit  = "redpact.commit"
+	// LabelTree is the Git tree a worktree's app was built from, with
+	// LabelCommit the commit that was checked out.
+	LabelTree = "redpact.tree"
 )
 
 // Kinds, the values of LabelKind.

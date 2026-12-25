@@ -70,6 +70,15 @@ func (c *Cache) Do(o owner, key string, fn func() (any, error)) (any, error) {
 	return e.val, e.err
 }
 
+// Redo is Do without a kept answer: fn runs after Redo is called, and later
+// callers get what it answers.
+func (c *Cache) Redo(o owner, key string, fn func() (any, error)) (any, error) {
+	c.mu.Lock()
+	delete(c.entries, key)
+	c.mu.Unlock()
+	return c.Do(o, key, fn)
+}
+
 func (c *Cache) fresh(e *entry) bool {
 	return c.now().Sub(e.at) < c.ttl
 }

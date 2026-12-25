@@ -271,6 +271,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 		Restart: s.Restart,
 	}
 	apps := baseApps(home, starter, p.engine, state.bus, stderr)
+	worktreeApps := &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses(), Sources: state.checkouts, Git: git.CLI{}}
 	release := background{
 		cleanup:    cleanup,
 		asks:       asks,
@@ -279,6 +280,8 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 		bus:        state.bus,
 		updates:    updates,
 		apps:       apps,
+
+		worktreeApps: worktreeApps,
 	}.start(ctx, runCtx, stderr)
 
 	return api.Built{
@@ -305,7 +308,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 			Updates:      updates,
 			Releaser:     cleanup,
 			BaseApps:     apps,
-			WorktreeApps: &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses()},
+			WorktreeApps: worktreeApps,
 			Web:          web.FS(),
 			Docker:       p.engine,
 			Reveal:       proc.Reveal,
@@ -332,6 +335,8 @@ type background struct {
 	bus        *checkout.Bus
 	updates    *setup.Watch
 	apps       *runner.BaseApps
+
+	worktreeApps *runner.WorktreeApps
 }
 
 // start recovers what the last runtime left, in the order given here, and
@@ -366,6 +371,9 @@ func (b background) start(ctx, runCtx context.Context, stderr io.Writer) (releas
 		b.apps.Resume(runCtx)
 		b.apps.FollowLoop(runCtx, followBaseTicker.C)
 	}()
+
+	// Worktrees' apps whose settings ask for it are rebuilt on commits.
+	go b.worktreeApps.FollowCommits(runCtx, b.bus)
 
 	return func() {
 		stopSweep()

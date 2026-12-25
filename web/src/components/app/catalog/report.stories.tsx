@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ready } from "@/components/work/examples";
+import type { WorktreeApp } from "@/api/generated/checkout";
 import { ReviewOverview } from "../review-overview";
 
 import { rows } from "../review-examples";
@@ -33,8 +34,42 @@ function useServices(services: Services) {
   return { session, start };
 }
 
-function ReportPreview({ state = "ready", services = "running" }: { state?: Scenario; services?: Services }) {
+const appAt = { declared: true, state: "running", url: "http://127.0.0.1:55110" } as const;
+const apps = {
+  running: appAt,
+  changed: { ...appAt, sourceChanged: true },
+  starting: { declared: true, state: "starting" },
+  failed: {
+    declared: true,
+    state: "failed",
+    detail: "the build exited with code 2:\nsrc/run-list.tsx(41,7): error TS2304: Cannot find name 'selected'.",
+  },
+} satisfies Record<string, WorktreeApp>;
+
+// Start and Restart run the files as they are, so nothing has changed since.
+function useApp(name?: keyof typeof apps) {
+  const [app, setApp] = useState<WorktreeApp | undefined>(name && apps[name]);
+  async function ask(verb: "start" | "stop") {
+    if (verb === "start") {
+      setApp(apps.starting);
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+    setApp(verb === "start" ? apps.running : { declared: true, state: "stopped" });
+  }
+  return { app, ask };
+}
+
+function ReportPreview({
+  state = "ready",
+  services = "running",
+  app: appName,
+}: {
+  state?: Scenario;
+  services?: Services;
+  app?: keyof typeof apps;
+}) {
   const { session, start } = useServices(services);
+  const { app, ask } = useApp(appName);
   const request = state === "requested" ? "Cover the missing branch." : "";
   const [target, setTarget] = useState<{ name: "Diff" | "Tests"; file?: string }>();
   const empty = state === "empty" || state === "loading" || state === "error";
@@ -92,6 +127,8 @@ function ReportPreview({ state = "ready", services = "running" }: { state?: Scen
           failed={state === "error"}
           session={session}
           onStartServices={start}
+          app={app}
+          onApp={ask}
         />
       </div>
     </div>
@@ -101,7 +138,7 @@ const meta = {
   title: "Redpact/Worktree/Overview",
   component: ReportPreview,
   parameters: { layout: "fullscreen" },
-  render: (args) => <ReportPreview key={args.state + "-" + args.services} {...args} />,
+  render: (args) => <ReportPreview key={args.state + "-" + args.services + "-" + args.app} {...args} />,
 } satisfies Meta<typeof ReportPreview>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -124,3 +161,8 @@ const pressStart: Story["play"] = async ({ canvas, userEvent }) => {
 export const ServicesStopped: Story = { args: { services: "stopped" } };
 export const ServicesStarting: Story = { args: { services: "starting" }, play: pressStart };
 export const ServicesFailed: Story = { args: { services: "failed" }, play: pressStart };
+
+export const AppRunning: Story = { args: { app: "running" } };
+export const AppSourceChanged: Story = { args: { app: "changed" } };
+export const AppStarting: Story = { args: { app: "starting" } };
+export const AppFailed: Story = { args: { app: "failed" } };

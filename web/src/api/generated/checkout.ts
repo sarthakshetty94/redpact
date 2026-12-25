@@ -69,6 +69,11 @@ export interface WorktreeApp {
   url?: string;
   startedAt?: string;
   /**
+   * SourceChanged: the running app was built from other code than the
+   * worktree holds now. Files Git ignores do not count.
+   */
+  sourceChanged?: boolean;
+  /**
    * Detail says why the app failed.
    */
   detail?: string;

@@ -50,6 +50,9 @@ type WorktreeApp struct {
 	State     BaseAppState `json:"state"`
 	URL       string       `json:"url,omitempty"`
 	StartedAt *time.Time   `json:"startedAt,omitempty"`
+	// SourceChanged: the running app was built from other code than the
+	// worktree holds now. Files Git ignores do not count.
+	SourceChanged bool `json:"sourceChanged,omitempty"`
 	// Detail says why the app failed.
 	Detail string `json:"detail,omitempty"`
 }

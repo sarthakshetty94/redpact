@@ -4,6 +4,7 @@ import { InlineAlert } from "@/components/ui/alert";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ResizablePane } from "@/components/ui/resizable";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { localUrl } from "@/lib/local-url";
 import { Spinner } from "@/components/ui/spinner";
@@ -558,6 +559,11 @@ function AppSection({ app, onApp }: { app: WorktreeApp; onApp?: (verb: "start" |
           />
         )}
         <span className={app.state === "running" ? "font-medium" : "text-muted-foreground"}>{appStates[app.state]}</span>
+        {app.state === "running" && app.sourceChanged && (
+          <Badge variant="secondary" className="ml-auto" title="The files changed after this app was built. Restart it to run them.">
+            Source changed
+          </Badge>
+        )}
       </p>
       {app.url && (
         <a

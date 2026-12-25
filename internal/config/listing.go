@@ -60,6 +60,8 @@ type AppListed struct {
 	Env          map[string]string `json:"env,omitempty"`
 	ReadyPath    string            `json:"readyPath,omitempty"`
 	ReadyTimeout string            `json:"readyTimeout"`
+	// RebuildOnCommit: a commit rebuilds a worktree's running app.
+	RebuildOnCommit bool `json:"rebuildOnCommit,omitempty"`
 }
 
 // WorkspaceListed is the container the tests run in.
@@ -166,6 +168,7 @@ func listApp(a *App) *AppListed {
 	return &AppListed{
 		Build: a.Build, Command: a.Command, Dir: a.Dir, Env: a.Env,
 		ReadyPath: a.ReadyPath, ReadyTimeout: a.ReadyTimeout.String(),
+		RebuildOnCommit: a.RebuildOnCommit,
 	}
 }
 

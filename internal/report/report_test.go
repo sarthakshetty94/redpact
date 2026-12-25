@@ -55,7 +55,7 @@ func TestStateOf(t *testing.T) {
 }
 
 func TestSubmit(t *testing.T) {
-	first, err := Submit(Report{}, "  what and why\n", FormatMarkdown, codeA, "", t1)
+	first, err := Submit(Report{}, "  what and why\n", FormatMarkdown, codeA, t1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSubmit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := Submit(asked, "renamed", FormatMarkdown, codeB, "", t3)
+	second, err := Submit(asked, "renamed", FormatMarkdown, codeB, t3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,19 +87,19 @@ func TestSubmit(t *testing.T) {
 		t.Fatal("Submit changed the report it was given")
 	}
 
-	if _, err := Submit(first, "s", FormatMarkdown, editedA, "", t2); !errors.Is(err, ErrUncommitted) {
+	if _, err := Submit(first, "s", FormatMarkdown, editedA, t2); !errors.Is(err, ErrUncommitted) {
 		t.Fatalf("Submit on uncommitted changes error = %v, want ErrUncommitted", err)
 	}
 
 	for _, text := range []string{"", " \n\t"} {
-		if _, err := Submit(first, text, FormatMarkdown, codeA, "", t2); !errors.Is(err, ErrEmpty) {
+		if _, err := Submit(first, text, FormatMarkdown, codeA, t2); !errors.Is(err, ErrEmpty) {
 			t.Fatalf("Submit(%q) error = %v, want ErrEmpty", text, err)
 		}
 	}
 }
 
 func TestRequestChanges(t *testing.T) {
-	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, "", t1)
+	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, t1)
 	got, err := RequestChanges(submitted, " rename it ", t3)
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestOpenRequests(t *testing.T) {
 // A report nobody wrote to is none; anything stored makes it one.
 func TestReportIsZero(t *testing.T) {
 	asked, _ := RequestChanges(Report{}, "rename it", t1)
-	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, "", t1)
+	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, t1)
 	tests := []struct {
 		name string
 		r    Report
@@ -154,7 +154,7 @@ func TestReportIsZero(t *testing.T) {
 }
 
 func TestView(t *testing.T) {
-	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, "", t1)
+	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, t1)
 
 	v := NewView("816fc349d3fa", submitted, codeB, Facts{Branch: "feature"})
 	if v.ID != "816fc349d3fa" || v.CheckoutID != v.ID || v.Version != 1 || v.State != evidence.ReportStateReview || v.Facts.Branch != "feature" {
@@ -191,7 +191,7 @@ func TestRef(t *testing.T) {
 	if ref := Ref("816fc349d3fa", asked, codeA); ref != nil {
 		t.Fatalf("Ref with only a change request = %+v, want nil", ref)
 	}
-	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, "", t1)
+	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, t1)
 	ref := Ref("816fc349d3fa", submitted, codeA)
 	if ref == nil || ref.ID != "816fc349d3fa" || ref.State != "review" || !ref.SubmittedAt.Equal(t1) || ref.OpenRequests != 0 {
 		t.Fatalf("Ref = %+v", ref)

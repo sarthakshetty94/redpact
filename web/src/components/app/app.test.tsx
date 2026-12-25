@@ -680,7 +680,7 @@ it.each([
       url.endsWith("/projects")
         ? [{ id: "0", name: "Example", repos: [] }]
         : url.includes("/inbox")
-          ? { rows: rows().filter((t) => !url.includes("scope=unmerged") || t.group !== "done") }
+          ? { rows: rows() }
           : { facts: { files: {}, commits: [] } },
     ),
   );

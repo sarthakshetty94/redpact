@@ -6,21 +6,9 @@ import (
 	"github.com/wo658/redpact/internal/config"
 )
 
-// The repository, project and stack views. They describe what Redpact knows
+// The project and stack views. They describe what Redpact knows
 // about repositories and their services, not Git history, so they live with
 // the board rather than with the types in git.
-
-// Repo is a repository Redpact knows through one of its checkouts.
-type Repo struct {
-	ID        string `json:"id"`
-	ProjectID string `json:"projectId"`
-	// Name is the main worktree's folder name.
-	Name string `json:"name"`
-	// Path is the main worktree's path.
-	Path string `json:"path"`
-	// Base is the branch work is merged into, or "" when it has none.
-	Base string `json:"base"`
-}
 
 // BaseChoice is a repository's base branch and the branches it can be.
 type BaseChoice struct {
@@ -42,12 +30,8 @@ type Project struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Listed is true for a project kept in a service list.
-	Listed bool `json:"listed"`
-	// StackRepoID is the project's first repository with a known checkout,
-	// or its first repository; the web reads it until it reads Repos.
-	StackRepoID string        `json:"stackRepoId"`
-	RepoIDs     []string      `json:"repoIds"`
-	Repos       []ProjectRepo `json:"repos"`
+	Listed bool          `json:"listed"`
+	Repos  []ProjectRepo `json:"repos"`
 }
 
 // ProjectRepo is one repository of a project.

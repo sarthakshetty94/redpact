@@ -31,17 +31,17 @@ type Commit struct {
 	Message string    `json:"message"`
 	Author  string    `json:"author"`
 	At      time.Time `json:"at"`
-	// Verdict stays null until runs are matched to commits.
-	Verdict *evidence.State `json:"verdict" tstype:"evidence.State | null,required"`
+	// Verdict is what the run that tested the commit's tree gave it, nil
+	// until JudgeCommits fills it. Only work reports show it, in a commit
+	// type of their own, so it is not encoded here.
+	Verdict *evidence.State `json:"-"`
 }
 
 // Branch is a local or remote-tracking branch.
 type Branch struct {
-	Name string `json:"name"`
-	SHA  string `json:"sha"`
-	// CheckoutID is set when Redpact knows a checkout on the branch.
-	CheckoutID *string `json:"checkoutId" tstype:"string | null,required"`
-	Remote     bool    `json:"remote"`
+	Name   string `json:"name"`
+	SHA    string `json:"sha"`
+	Remote bool   `json:"remote"`
 }
 
 // Worktree is one of a repository's worktrees.
@@ -55,8 +55,6 @@ type Worktree struct {
 // Graph is the commit graph of a whole repository.
 type Graph struct {
 	RepoID    string   `json:"repoId"`
-	Repo      string   `json:"repo"`
-	Base      string   `json:"base"`
 	Commits   []Commit `json:"commits"`
 	Branches  []Branch `json:"branches"`
 	Truncated bool     `json:"truncated"`

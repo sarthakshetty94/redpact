@@ -30,7 +30,7 @@ func TestAdd(t *testing.T) {
 	ctx := context.Background()
 	git := &fakeGit{branches: map[string]string{"/wt/a": "main"}, roots: map[string]string{"/wt/a/sub": "/wt/a", "/wt/a": "/wt/a"}}
 	added := &fakeAdded{}
-	r := New(git, &fakeStore{}, fakeClock{})
+	r := New(git, fakeClock{})
 	r.UseAdded(added)
 
 	got, err := r.Add(ctx, "/wt/a/sub")
@@ -50,7 +50,7 @@ func TestAdd(t *testing.T) {
 		t.Fatalf("kept %v after %d saves, want /wt/a once", added.paths, added.saves)
 	}
 
-	restarted := New(git, &fakeStore{}, fakeClock{})
+	restarted := New(git, fakeClock{})
 	restarted.UseAdded(added)
 	restarted.Load(ctx, nil)
 	if _, ok := restarted.Get(got.ID); !ok {
@@ -61,7 +61,7 @@ func TestAdd(t *testing.T) {
 func TestAddRefuses(t *testing.T) {
 	ctx := context.Background()
 	git := &fakeGit{roots: map[string]string{}}
-	r := New(git, &fakeStore{}, fakeClock{})
+	r := New(git, fakeClock{})
 	r.UseAdded(&fakeAdded{})
 	for _, dir := range []string{"relative/path", "", "/not/a/repo"} {
 		if _, err := r.Add(ctx, dir); !errors.Is(err, ErrNotRepository) {
@@ -76,7 +76,7 @@ func TestRemove(t *testing.T) {
 	ctx := context.Background()
 	git := &fakeGit{branches: map[string]string{}}
 	added := &fakeAdded{}
-	r := New(git, &fakeStore{}, fakeClock{})
+	r := New(git, fakeClock{})
 	r.UseAdded(added)
 	a, err := r.Add(ctx, "/wt/a")
 	if err != nil {
@@ -109,7 +109,7 @@ func TestRemove(t *testing.T) {
 // runtime can tell the person to install git rather than to move.
 func TestAddKeepsAMissingGit(t *testing.T) {
 	missing := &git.MissingError{Err: errors.New("no git on PATH")}
-	r := New(&fakeGit{rootErr: missing}, &fakeStore{}, fakeClock{})
+	r := New(&fakeGit{rootErr: missing}, fakeClock{})
 	_, err := r.Add(context.Background(), "/wt/a")
 	var coded interface{ ErrorCode() string }
 	if !errors.Is(err, ErrNotRepository) || !errors.As(err, &coded) || coded.ErrorCode() != "git_missing" {

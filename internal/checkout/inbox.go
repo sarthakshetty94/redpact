@@ -135,19 +135,6 @@ func NewInbox(project string, rows []Row) Inbox {
 	return in
 }
 
-// Unmerged keeps open pull requests, even though their delivery is done.
-func (in Inbox) Unmerged() Inbox {
-	rows := make([]Row, 0, len(in.Rows))
-	for _, row := range in.Rows {
-		if !slices.ContainsFunc(row.Reasons, func(reason Reason) bool { return reason.Kind == KindMerged }) {
-			rows = append(rows, row)
-		}
-	}
-	result := NewInbox(in.ProjectID, rows)
-	result.Warnings = in.Warnings
-	return result
-}
-
 // Classify places a checkout. last is its latest run, full the run its
 // verdict comes from; either may be nil.
 func Classify(it Item, last, full *evidence.Run) Row {

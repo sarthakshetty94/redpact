@@ -48,22 +48,6 @@ func TestVerdictsFill(t *testing.T) {
 	}
 }
 
-// The repository graph carries commit verdicts.
-func TestJudgedGraphs(t *testing.T) {
-	s, _ := newService()
-	trees := &fakeTrees{trees: map[string]string{sha: "t1"}}
-	j := Judged{Service: s, Verdicts: Verdicts{Git: trees, Runs: fakeRuns{boardTested("t1", evidence.StateReady)}}}
-	ctx := context.Background()
-
-	g, err := j.Graph(ctx, "r1")
-	if err != nil || len(g.Commits) != 1 || verdictOf(g.Commits[0]) != "ready" || trees.asked != "/r1" {
-		t.Fatalf("Graph = %+v, %v (trees read in %q); want one ready commit read in /r1", g.Commits, err, trees.asked)
-	}
-	if _, err := j.Graph(ctx, "nope"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Graph(nope) error = %v, want ErrNotFound", err)
-	}
-}
-
 type fakeRuns []evidence.Run
 
 func (r fakeRuns) Latest(string, int) []evidence.Run { return r }

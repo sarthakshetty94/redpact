@@ -32,7 +32,6 @@ type BoardGit interface {
 	Tree(ctx context.Context, repo, sha string, limit int) (git.Tree, error)
 	File(ctx context.Context, repo, sha, path string) ([]string, bool, error)
 	Image(ctx context.Context, repo, blob string) ([]byte, bool, error)
-	Log(ctx context.Context, dir, base string, limit int) ([]git.Commit, error)
 	WorkingChanges(ctx context.Context, dir string, limit int) (git.Changes, error)
 	// BranchChanges returns what the branch in dir committed since it left
 	// base, compared with that fork point.
@@ -108,45 +107,6 @@ func NewService(git BoardGit, files Files, checkouts Checkouts) *Service {
 	return &Service{git: git, files: files, checkouts: checkouts}
 }
 
-// List returns the known repositories, the most recently used first.
-func (s *Service) List(ctx context.Context) ([]Repo, error) {
-	list := []Repo{}
-	seen := map[string]bool{}
-	owners := s.owners(ctx)
-	for _, c := range s.checkouts.List() {
-		if c.Repo == "" || seen[c.RepoID] {
-			continue
-		}
-		seen[c.RepoID] = true
-		r, err := s.describe(ctx, c, owners)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, r)
-	}
-	return list, nil
-}
-
-func (s *Service) repoFrom(ctx context.Context, id string, all []evidence.Checkout) (Repo, error) {
-	c, err := findCheckout(id, all)
-	if err != nil {
-		return Repo{}, err
-	}
-	return s.describe(ctx, c, s.owners(ctx))
-}
-
-func (s *Service) describe(ctx context.Context, c evidence.Checkout, owners map[string]string) (Repo, error) {
-	base, err := s.git.Base(ctx, c.Repo)
-	if err != nil {
-		return Repo{}, err
-	}
-	project := c.ProjectID
-	if name, ok := owners[c.Repo]; ok {
-		project = name
-	}
-	return Repo{ID: c.RepoID, ProjectID: project, Name: filepath.Base(c.Repo), Path: c.Repo, Base: base}, nil
-}
-
 // anyCheckout finds a checkout of repository id; only a repository with a
 // known checkout may be read.
 func (s *Service) anyCheckout(id string) (evidence.Checkout, error) {
@@ -162,41 +122,17 @@ func findCheckout(id string, all []evidence.Checkout) (evidence.Checkout, error)
 	return evidence.Checkout{}, fmt.Errorf("%w: unknown repository", ErrNotFound)
 }
 
-// Graph returns the repository's commit graph, newest first, marking the
-// branches Redpact knows a checkout on.
+// Graph returns the repository's commit graph, newest first.
 func (s *Service) Graph(ctx context.Context, id string) (git.Graph, error) {
-	return s.graph(ctx, id, nil)
-}
-
-func (s *Service) graph(ctx context.Context, id string, verdicts *Verdicts) (git.Graph, error) {
-	all := s.checkouts.List()
-	repo, err := s.repoFrom(ctx, id, all)
+	c, err := s.anyCheckout(id)
 	if err != nil {
 		return git.Graph{}, err
 	}
-	commits, branches, truncated, err := s.git.Graph(ctx, repo.Path, git.MaxCommits)
+	commits, branches, truncated, err := s.git.Graph(ctx, c.Repo, git.MaxCommits)
 	if err != nil {
 		return git.Graph{}, err
 	}
-	// The list is newest first, so a stale entry for a reused branch loses.
-	onBranch := map[string]string{}
-	for _, c := range all {
-		if c.RepoID != id || c.Branch == "" {
-			continue
-		}
-		if _, ok := onBranch[c.Branch]; !ok {
-			onBranch[c.Branch] = c.ID
-		}
-	}
-	for i, b := range branches {
-		if checkout, ok := onBranch[b.Name]; ok && !b.Remote {
-			branches[i].CheckoutID = &checkout
-		}
-	}
-	if verdicts != nil {
-		verdicts.Fill(ctx, repo.Path, commits)
-	}
-	return git.Graph{RepoID: id, Repo: repo.Name, Base: repo.Base, Commits: commits, Branches: branches, Truncated: truncated}, nil
+	return git.Graph{RepoID: id, Commits: commits, Branches: branches, Truncated: truncated}, nil
 }
 
 // commit resolves a repository and checks that sha is one of its commits.
@@ -361,48 +297,37 @@ func (s *Service) Tests(_ context.Context, id string) (config.Listing, error) {
 	return config.List(data), nil
 }
 
-// Work returns a repository's work board: its checkouts that are off the
-// base branch, the most recently updated first.
-func (s *Service) Work(ctx context.Context, id string) (Board, error) {
-	all := s.checkouts.List()
-	repo, err := s.repoFrom(ctx, id, all)
-	if err != nil {
-		return Board{}, err
-	}
-	return s.work(ctx, repo, all)
-}
-
-// work builds a repository's board from a list of checkouts already read.
+// work reads a repository's board from a list of checkouts already read: its
+// checkouts that are off the base branch, the most recently updated first.
 // A checkout git cannot read, such as one whose folder was deleted, is
 // left off with a warning, so one bad checkout does not empty the board.
-func (s *Service) work(ctx context.Context, repo Repo, all []evidence.Checkout) (Board, error) {
-	b := Board{Repo: repo.Name, Base: repo.Base, Items: []Item{}, Warnings: []string{}}
-	if repo.Base == "" {
-		return b, nil
+func (s *Service) work(ctx context.Context, id, base string, all []evidence.Checkout) (items []Item, warnings []string) {
+	if base == "" {
+		return nil, nil
 	}
 	var off []evidence.Checkout
 	for _, c := range all {
-		if c.RepoID == repo.ID && c.Repo == "" && c.Report != nil && c.Report.State == evidence.ReportStateMerged {
-			b.Items = append(b.Items, NewItem(c, repo.Base, nil, git.Changes{}))
+		if c.RepoID == id && c.Repo == "" && c.Report != nil && c.Report.State == evidence.ReportStateMerged {
+			items = append(items, NewItem(c, base, git.Changes{}))
 			continue
 		}
-		if c.RepoID != repo.ID || c.Repo == "" || c.Branch == "" || c.Branch == repo.Base {
+		if c.RepoID != id || c.Repo == "" || c.Branch == "" || c.Branch == base {
 			continue
 		}
 		off = append(off, c)
 	}
-	for i, r := range s.items(ctx, off, repo.Base) {
+	for i, r := range s.items(ctx, off, base) {
 		if r.err != nil {
 			if c := off[i]; c.Report != nil && c.Report.State == evidence.ReportStateMerged {
 				c.Ahead, c.Behind = nil, nil
-				b.Items = append(b.Items, NewItem(c, repo.Base, nil, git.Changes{}))
+				items = append(items, NewItem(c, base, git.Changes{}))
 			}
-			b.Warnings = append(b.Warnings, fmt.Sprintf("cannot read the checkout at %s: %v", off[i].Path, r.err))
+			warnings = append(warnings, fmt.Sprintf("cannot read the checkout at %s: %v", off[i].Path, r.err))
 			continue
 		}
-		b.Items = append(b.Items, r.item)
+		items = append(items, r.item)
 	}
-	return b, nil
+	return items, warnings
 }
 
 func (s *Service) now() time.Time {

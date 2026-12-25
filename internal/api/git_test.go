@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,16 +24,12 @@ func TestGitEndpoints(t *testing.T) {
 		status int
 		body   string
 	}{
-		{"/api/v1/repos", 200, `[{"id":"r1","projectId":"r1","name":"r1","path":"/r1","base":"main"}]`},
-		{"/api/v1/projects", 200, `[{"id":"r1","name":"r1","listed":false,"stackRepoId":"r1","repoIds":["r1"],"repos":[{"id":"r1","name":"r1","path":"/r1","known":true}]}]`},
+		{"/api/v1/projects", 200, `[{"id":"r1","name":"r1","listed":false,"repos":[{"id":"r1","name":"r1","path":"/r1","known":true}]}]`},
 		{"/api/v1/projects/r1/stack", 200, `{"projectId":"r1","services":[]}`},
 		{"/api/v1/projects/nope/stack", 404, `"not_found"`},
 		{"/api/v1/projects/r1/inbox", 200, `{"projectId":"r1","counts":{},"rows":[],"warnings":[]}`},
-		{"/api/v1/projects/r1/inbox?scope=unknown", 400, `"invalid_request"`},
 		{"/api/v1/projects/nope/inbox", 404, `"not_found"`},
-		{"/api/v1/repos/r1/work", 200, `{"repo":"r1","base":"main","items":[],"warnings":[]}`},
-		{"/api/v1/repos/nope/work", 404, `"not_found"`},
-		{"/api/v1/repos/r1/graph", 200, `{"repoId":"r1","repo":"/r1","base":"main","commits":[],"branches":[],"truncated":false}`},
+		{"/api/v1/repos/r1/graph", 200, `{"repoId":"r1","commits":[],"branches":[],"truncated":false}`},
 		{"/api/v1/repos/r1/commits/" + sha + "/changes", 200, `{"files":[{"path":"bin","status":"added","old":null,"new":null}],"truncated":false}`},
 		{"/api/v1/repos/r1/commits/" + sha + "/resolution", 200, `{"files":[{"path":"a.txt","status":"modified","old":["<<<<<<<"],"new":["x"]}],"truncated":false}`},
 		{"/api/v1/repos/r1/commits/abc/resolution", 400, `"invalid_request"`},
@@ -121,18 +118,12 @@ func TestReveal(t *testing.T) {
 // validates commit IDs and paths the way the service does.
 type fakeRepos struct{}
 
-var testRepo = checkout.Repo{ID: "r1", ProjectID: "r1", Name: "r1", Path: "/r1", Base: "main"}
-
-func (fakeRepos) List(context.Context) ([]checkout.Repo, error) {
-	return []checkout.Repo{testRepo}, nil
-}
-
 func (fakeRepos) Graph(_ context.Context, id string) (git.Graph, error) {
-	return git.Graph{RepoID: id, Repo: "/r1", Base: "main", Commits: []git.Commit{}, Branches: []git.Branch{}}, nil
+	return git.Graph{RepoID: id, Commits: []git.Commit{}, Branches: []git.Branch{}}, nil
 }
 
 func (fakeRepos) Projects(context.Context) ([]checkout.Project, error) {
-	return []checkout.Project{{ID: "r1", Name: "r1", StackRepoID: "r1", RepoIDs: []string{"r1"}, Repos: []checkout.ProjectRepo{{ID: "r1", Name: "r1", Path: "/r1", Known: true}}}}, nil
+	return []checkout.Project{{ID: "r1", Name: "r1", Repos: []checkout.ProjectRepo{{ID: "r1", Name: "r1", Path: "/r1", Known: true}}}}, nil
 }
 
 func (fakeRepos) Stack(_ context.Context, id string) (checkout.Stack, error) {
@@ -156,13 +147,6 @@ func (fakeRepos) Inbox(_ context.Context, id string) (checkout.Inbox, error) {
 		return checkout.Inbox{}, checkout.ErrNotFound
 	}
 	return checkout.Inbox{ProjectID: id, Counts: map[checkout.Group]int{}, Rows: []checkout.Row{}, Warnings: []string{}}, nil
-}
-
-func (fakeRepos) Work(_ context.Context, id string) (checkout.Board, error) {
-	if id != "r1" {
-		return checkout.Board{}, checkout.ErrNotFound
-	}
-	return checkout.Board{Repo: "r1", Base: "main", Items: []checkout.Item{}, Warnings: []string{}}, nil
 }
 
 func checkSHA(sha string) error {
@@ -232,22 +216,21 @@ func (fakeRepos) Tests(_ context.Context, id string) (config.Listing, error) {
 	return config.List([]byte(`{"tests": {"unit": {"mode": "in-process", "command": "go test ./..."}}}`)), nil
 }
 
-func TestInboxScope(t *testing.T) {
+// The inbox holds all of a project's work, merged work included, with its
+// counts and warnings.
+func TestInbox(t *testing.T) {
 	s := newServer(t, nil)
-	for _, tt := range []struct {
-		query string
-		done  int
-	}{{"", 2}, {"?scope=all", 2}, {"?scope=unmerged", 1}} {
-		t.Run(tt.query, func(t *testing.T) {
-			resp := s.do(t, "GET", "/api/v1/projects/tracked/inbox"+tt.query, "", nil)
-			var in checkout.Inbox
-			if err := json.Unmarshal([]byte(readBody(t, resp)), &in); err != nil {
-				t.Fatal(err)
-			}
-			if resp.StatusCode != 200 || in.ProjectID != "tracked" || len(in.Warnings) != 1 || len(in.Rows) != tt.done+1 || in.Counts[checkout.GroupDone] != tt.done || in.Counts[checkout.GroupUnsubmitted] != 1 || in.Rows[0].Branch != "new" || (tt.done == 1 && in.Rows[1].Branch != "pr") {
-				t.Fatalf("unexpected inbox: %+v", in)
-			}
-		})
+	resp := s.do(t, "GET", "/api/v1/projects/tracked/inbox", "", nil)
+	var in checkout.Inbox
+	if err := json.Unmarshal([]byte(readBody(t, resp)), &in); err != nil {
+		t.Fatal(err)
+	}
+	var branches []string
+	for _, r := range in.Rows {
+		branches = append(branches, r.Branch)
+	}
+	if resp.StatusCode != 200 || in.ProjectID != "tracked" || !slices.Equal(in.Warnings, []string{"offline"}) || !slices.Equal(branches, []string{"new", "done", "pr"}) || in.Counts[checkout.GroupDone] != 2 || in.Counts[checkout.GroupUnsubmitted] != 1 {
+		t.Fatalf("unexpected inbox: %+v", in)
 	}
 }
 

@@ -153,11 +153,6 @@ export interface Submission {
    * Head is the worktree's commit; uncommitted changes are not part of it.
    */
   head: string;
-  /**
-   * Base is the commit the base branch was at; "" when there is none or
-   * it is not known.
-   */
-  base?: string;
   at: string;
   /**
    * Summary is the text submitted with the version; "" for versions

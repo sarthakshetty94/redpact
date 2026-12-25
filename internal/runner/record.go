@@ -246,7 +246,7 @@ func (s Recorder) execute(ctx context.Context, run evidence.Run, plan Plan, env 
 
 	// A state that could not be read cannot prove the code stayed the same.
 	changed := start == nil || end == nil || !start.Same(*end)
-	c := comparison{run: run.ID, changed: changed, ref: ref}
+	c := comparison{ref: ref}
 	if !changed {
 		c.tree = end.Tree
 	}
@@ -313,9 +313,6 @@ func (s Recorder) baseRef(ctx context.Context, root string, given *Ref) (Ref, er
 
 // comparison is what a run knows beyond its own results.
 type comparison struct {
-	run string
-	// changed is true when the code changed under the run.
-	changed bool
 	// tree is the code the run tested, or "" when it is not known.
 	tree string
 	ref  Ref
@@ -499,7 +496,6 @@ type recorder struct {
 	events     evidence.Publisher
 
 	mu        sync.Mutex
-	current   string
 	started   time.Time
 	log       io.WriteCloser
 	pending   []byte
@@ -522,7 +518,6 @@ func (r *recorder) event(e evidence.Event) {
 func (r *recorder) TestStarted(name, command string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.current = name
 	r.started = r.clock.Now()
 	log, err := r.store.CreateLog(r.id, name)
 	if err != nil {
@@ -564,7 +559,6 @@ func (r *recorder) TestFinished(run TestRun) {
 		}
 		r.log = nil
 	}
-	r.current = ""
 	r.event(evidence.Event{Type: evidence.TestFinished, Test: run.Name, Result: string(run.Status)})
 }
 

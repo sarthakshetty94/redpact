@@ -64,7 +64,6 @@ func TestInfoFile(t *testing.T) {
 // fakeRuntime is a minimal runtime API.
 type fakeRuntime struct {
 	*httptest.Server
-	home    string
 	version string
 	mu      sync.Mutex
 	stopped bool
@@ -79,7 +78,7 @@ type fakeRuntime struct {
 
 func startRuntime(t *testing.T, home, version string) *fakeRuntime {
 	t.Helper()
-	f := &fakeRuntime{home: home, version: version}
+	f := &fakeRuntime{version: version}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/runtime", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" {

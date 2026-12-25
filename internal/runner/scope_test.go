@@ -3,12 +3,10 @@ package runner
 import (
 	"context"
 	"errors"
-	"io"
 	"reflect"
 	"testing"
 
 	"github.com/wo658/redpact/internal/config"
-	"github.com/wo658/redpact/internal/evidence"
 )
 
 const scopedSettings = `{"tests": {
@@ -116,30 +114,9 @@ func TestCheckSelectsByScope(t *testing.T) {
 	}
 }
 
-func TestTestMarksPartialRuns(t *testing.T) {
-	s := Tester{
-		Worktree: fakeWorktree{root: root},
-		Files:    fakeFiles{root + "/" + config.SettingsFile: []byte(scopedSettings)},
-		Executor: &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return 0 }},
-		Changes:  fakeChanges{base: "b4se", files: []string{"web/App.tsx"}},
-	}
-	got, err := s.Test(context.Background(), Request{Dir: root, Scope: config.ScopeChange})
-	if err != nil {
-		t.Fatalf("Test: %v", err)
-	}
-	want := evidence.Verdict{State: evidence.StateUnverified, Reasons: []evidence.Reason{evidence.ReasonPartial}}
-	if !reflect.DeepEqual(got.Verdict, want) {
-		t.Fatalf("verdict = %+v, want %+v", got.Verdict, want)
-	}
-	got, err = s.Test(context.Background(), Request{Dir: root, Scope: config.ScopeFull})
-	if err != nil || got.Verdict.State != evidence.StateReady {
-		t.Fatalf("full verdict = %+v %v, want ready", got.Verdict, err)
-	}
-}
-
 func TestRunGivesCommandsTheScope(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(unitSettings)}
-	exec := &envExecutor{files: files}
+	exec := &envExecutor{}
 	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec}
 	plan, err := s.Check(context.Background(), Request{Dir: root})
 	if err != nil {
@@ -148,7 +125,7 @@ func TestRunGivesCommandsTheScope(t *testing.T) {
 	// The project's own env.set cannot replace Redpact's variables.
 	plan.Tests[0].Env.Set = map[string]string{"REDPACT_SCOPE": "mine"}
 	vars := Vars(config.ScopeChange, "b4se", "/data/runs/x/changed.txt")
-	s.RunIn(context.Background(), root, plan.Tests, plan.Workspace, []string{"PATH=/bin"}, vars, nil)
+	s.RunIn(context.Background(), root, plan.Tests, plan.Workspace, []string{"PATH=/bin"}, vars, &fakeObserver{})
 	want := []string{"PATH=/bin", "REDPACT_SCOPE=change", "REDPACT_BASE=b4se", "REDPACT_CHANGED_FILES=/data/runs/x/changed.txt"}
 	if !reflect.DeepEqual(exec.env, want) {
 		t.Fatalf("env = %v, want %v", exec.env, want)

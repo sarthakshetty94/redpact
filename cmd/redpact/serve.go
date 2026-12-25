@@ -91,14 +91,14 @@ func newState(ctx, runCtx context.Context, p runtimeConfig, starter *runner.Serv
 	// one tracker answers those reads from a snapshot per repository, so
 	// git starts only when something in it moved.
 	tracked := git.NewTracked()
-	checkouts := checkout.New(tracked, st, systemClock{})
+	checkouts := checkout.New(tracked, systemClock{})
 	checkouts.UseAdded(st)
 	// The web lists checkouts on every event and from every tab; they
 	// share git's answers for a moment, and an event that says a checkout
 	// changed drops them before any client hears it.
 	checkouts.CacheReads(listReadTTL)
-	// Boards read git for every checkout off the base branch; History and
-	// the inbox ask for them together. Heard only touches this cache and
+	// Boards read git for every checkout off the base branch; every open
+	// tab asks for the inbox they make up. Heard only touches this cache and
 	// the one above, so the rest of the service is filled in below.
 	repoService := checkout.NewService(tracked, store.FS{}, checkouts)
 	repoService.CacheBoard(listReadTTL)
@@ -291,7 +291,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 			Adder:        state.checkouts,
 			Home:         p.userHome,
 			Events:       state.bus,
-			Repos:        checkout.Judged{Service: state.repos, Verdicts: verdicts},
+			Repos:        state.repos,
 			Reports:      reports,
 			Diagrams:     diagrams,
 			Deliveries:   deliveries,

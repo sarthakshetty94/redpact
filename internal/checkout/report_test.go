@@ -52,8 +52,7 @@ func TestReportFollowsTheWorktree(t *testing.T) {
 				sourceErr:  tt.sourceErr,
 				baseCommit: "b1",
 			}}
-			store := &fakeStore{}
-			r := New(git, store, fakeClock{})
+			r := New(git, fakeClock{})
 			r.UseReports(tt.reports)
 			finished := run("r1", "aaaaaaaaaaaa", "/wt/a", evidence.StatusFinished, t0)
 			finished.Source = &evidence.Source{Start: &tested, End: &tested}
@@ -76,10 +75,6 @@ func TestReportFollowsTheWorktree(t *testing.T) {
 			if (list[0].Report != nil) != (tt.want != "") {
 				t.Fatalf("List report = %+v", list[0].Report)
 			}
-			// The cache holds no report: it is worked out on every read.
-			if last := store.saved[len(store.saved)-1]; last[0].Report != nil {
-				t.Fatalf("cached report = %+v, want none", last[0].Report)
-			}
 		})
 	}
 }
@@ -88,7 +83,7 @@ func TestReportFollowsTheWorktree(t *testing.T) {
 // still shows its report.
 func TestReportWithoutAVerdict(t *testing.T) {
 	git := &fakeGit{branches: map[string]string{"/wt/a": "feature"}, source: map[string]evidence.SourceState{"/wt/a": {Tree: "t1"}}}
-	r := New(git, &fakeStore{}, fakeClock{})
+	r := New(git, fakeClock{})
 	r.UseReports(fakeReports{"aaaaaaaaaaaa": true})
 	r.Note(context.Background(), run("r1", "aaaaaaaaaaaa", "/wt/a", evidence.StatusQueued, t0))
 	got, _ := r.Get("aaaaaaaaaaaa")
@@ -120,8 +115,7 @@ func TestDeliveryPosition(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			store := &fakeStore{}
-			r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, store, fakeClock{})
+			r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, fakeClock{})
 			r.UseReports(fakeDelivering{State: tt.state, How: evidence.HowMerge, Into: "main"})
 			if tt.queue != nil {
 				r.UseMergeQueue(tt.queue)

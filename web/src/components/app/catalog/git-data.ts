@@ -89,18 +89,16 @@ const commits: [string, string[], string, string, string, FileChange[]][] = [
   ],
 ];
 export const graph: Graph = {
-  repo: "waitlist-api",
   repoId: "demo",
-  base: "main",
   truncated: false,
-  commits: commits.map(([sha, parents, message, author, at]) => ({ sha, parents, message, author, at, verdict: null })),
+  commits: commits.map(([sha, parents, message, author, at]) => ({ sha, parents, message, author, at })),
   branches: [
-    { name: "feat/vacancy-alerts", sha: "4f9c2e1", remote: false, checkoutId: null },
-    { name: "fix/duplicate-signup", sha: "c81e5d2", remote: false, checkoutId: null },
-    { name: "fix/cache-expiry", sha: "e2a9f47", remote: false, checkoutId: null },
-    { name: "main", sha: "8a2f6b0", remote: false, checkoutId: null },
-    { name: "origin/main", sha: "8a2f6b0", remote: true, checkoutId: null },
-    { name: "feat/signup-api", sha: "6b4e1a7", remote: false, checkoutId: null },
+    { name: "feat/vacancy-alerts", sha: "4f9c2e1", remote: false },
+    { name: "fix/duplicate-signup", sha: "c81e5d2", remote: false },
+    { name: "fix/cache-expiry", sha: "e2a9f47", remote: false },
+    { name: "main", sha: "8a2f6b0", remote: false },
+    { name: "origin/main", sha: "8a2f6b0", remote: true },
+    { name: "feat/signup-api", sha: "6b4e1a7", remote: false },
   ],
 };
 const tree = [

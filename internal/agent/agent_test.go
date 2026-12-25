@@ -25,7 +25,6 @@ func TestBuildClaude(t *testing.T) {
 		spec         Spec
 		wantTools    []string
 		wantSettings string
-		wantModel    bool
 	}{
 		{
 			name:      "merge agent gets git reads",
@@ -38,15 +37,14 @@ func TestBuildClaude(t *testing.T) {
 				`"disableAllHooks":true}`,
 		},
 		{
-			name:      "an agent may not read the data folder and runs the model asked",
-			spec:      Spec{Role: evidence.RoleMerge, Harness: evidence.HarnessClaude, Worktree: worktree, GitDir: gitDir, Home: home, DataDir: "/Users/me/.redpact", Model: "sonnet"},
+			name:      "an agent may not read the data folder",
+			spec:      Spec{Role: evidence.RoleMerge, Harness: evidence.HarnessClaude, Worktree: worktree, GitDir: gitDir, Home: home, DataDir: "/Users/me/.redpact"},
 			wantTools: readOnlyTools,
 			wantSettings: `{"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false,"autoAllowBashIfSandboxed":false,` +
 				`"network":{"allowedDomains":[]},` +
 				`"filesystem":{"denyWrite":["/work/repo/.git"],"denyRead":["/Users/me/.ssh","/Users/me/.aws","/Users/me/.config/gh","/Users/me/.gnupg","/Users/me/.docker","/Users/me/.redpact"]}},` +
 				`"permissions":{"deny":["Read(~/.ssh/**)","Read(~/.aws/**)","Read(~/.config/gh/**)","Read(~/.gnupg/**)","Read(~/.docker/**)","Read(//Users/me/.redpact/**)"]},` +
 				`"disableAllHooks":true}`,
-			wantModel: true,
 		},
 	}
 	for _, tt := range tests {
@@ -66,9 +64,6 @@ func TestBuildClaude(t *testing.T) {
 				"--settings", tt.wantSettings,
 				"--mcp-config", `{"mcpServers":{}}`, "--strict-mcp-config",
 			)
-			if tt.wantModel {
-				want = append(want, "--model", "sonnet")
-			}
 			if !slices.Equal(cmd.Args, want) {
 				t.Fatalf("args =\n%q\nwant\n%q", cmd.Args, want)
 			}
@@ -77,7 +72,7 @@ func TestBuildClaude(t *testing.T) {
 }
 
 func TestBuildCodex(t *testing.T) {
-	cmd, err := Build(Spec{Role: evidence.RoleMerge, Harness: evidence.HarnessCodex, Worktree: worktree, GitDir: gitDir, Home: home, Model: "gpt-5.6-sol"})
+	cmd, err := Build(Spec{Role: evidence.RoleMerge, Harness: evidence.HarnessCodex, Worktree: worktree, GitDir: gitDir, Home: home})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -87,7 +82,6 @@ func TestBuildCodex(t *testing.T) {
 		"-c", "sandbox_workspace_write.exclude_slash_tmp=true",
 		"-c", `approval_policy="never"`,
 		"-C", worktree,
-		"--model", "gpt-5.6-sol",
 		"-",
 	}
 	if cmd.Name != "codex" || cmd.Dir != worktree || !slices.Equal(cmd.Args, want) {
@@ -110,7 +104,6 @@ func TestBuildRefuses(t *testing.T) {
 		{name: "claude without home", change: func(s *Spec) { s.Home = "" }, want: ErrInvalid},
 		{name: "relative data folder", change: func(s *Spec) { s.DataDir = ".redpact" }, want: ErrInvalid},
 		{name: "relative plugin folder", change: func(s *Spec) { s.Plugin = "plugin" }, want: ErrInvalid},
-		{name: "model that looks like a flag", change: func(s *Spec) { s.Model = "--dangerously-skip-permissions" }, want: ErrInvalid},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

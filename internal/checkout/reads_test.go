@@ -59,7 +59,7 @@ func listedRegistry(t *testing.T, fg *tallyGit, clock evidence.Clock) *Registry 
 	t.Helper()
 	fg.branches = map[string]string{"/wt/a": "feature-a"}
 	fg.source = map[string]evidence.SourceState{"/wt/a": {Commit: "c1"}}
-	r := New(fg, &fakeStore{}, clock)
+	r := New(fg, clock)
 	finished := run("r1", "aaaaaaaaaaaa", "/wt/a", evidence.StatusFinished, t0)
 	// A run that names its code makes listing read the code again.
 	finished.Source = &evidence.Source{End: &evidence.SourceState{Commit: "c1"}}

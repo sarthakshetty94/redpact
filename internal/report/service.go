@@ -30,13 +30,24 @@ type Git interface {
 	Log(ctx context.Context, dir, base string, limit int) ([]git.Commit, error)
 	// DiffStat sums what differs between the merge base and the worktree.
 	DiffStat(ctx context.Context, dir, base string) (git.DiffStat, error)
-	// Resolve returns the commit a revision names, "" when none.
-	Resolve(ctx context.Context, dir, rev string) (string, error)
 }
 
 // Checkouts reads a known checkout as it stands now.
 type Checkouts interface {
 	Get(id string) (evidence.Checkout, bool)
+}
+
+// readSource reads the code the worktree at dir holds, as Git.Source does.
+type readSource = func(ctx context.Context, dir string) (evidence.SourceState, error)
+
+// ReportCheckouts also finds a checkout for a caller that reads its code
+// itself, so one request does not hash a worktree twice.
+type ReportCheckouts interface {
+	Checkouts
+	// Locate finds a checkout's path without reading the code it holds.
+	Locate(id string) (evidence.Checkout, bool)
+	// GetWith is Get reading the code through source.
+	GetWith(id string, source readSource) (evidence.Checkout, bool)
 }
 
 // Runs lists stored runs newest first, optionally for one checkout and at
@@ -62,7 +73,7 @@ type Store interface {
 // Events.
 type Deps struct {
 	Git       Git
-	Checkouts Checkouts
+	Checkouts ReportCheckouts
 	Runs      Runs
 	Verdicts  Verdicts
 	Store     Store
@@ -90,13 +101,17 @@ func New(deps Deps) *Service {
 // Get returns a known checkout's report; one nobody reported on yet is a
 // draft at version 0.
 func (s *Service) Get(ctx context.Context, id string) (View, error) {
-	c, known := s.deps.Checkouts.Get(id)
+	// The report is loaded before the code is read: a summary submitted in
+	// between must not look stale against the code from before it.
 	s.mu.Lock()
 	r, err := s.load(id)
 	s.mu.Unlock()
 	if err != nil {
 		return View{}, err
 	}
+	// The verdict and the report are shown as of the same code.
+	source := readOnce(s.deps.Git.Source)
+	c, known := s.deps.Checkouts.GetWith(id, source)
 	if !known {
 		// A saved link can outlive both the checkout and its run records.
 		if r.Summary == nil || StateOf(r, evidence.SourceState{}) != evidence.ReportStateMerged {
@@ -109,8 +124,24 @@ func (s *Service) Get(ctx context.Context, id string) (View, error) {
 		return NewView(id, r, r.Summary.Source, facts), nil
 	}
 	// A worktree that is gone reads as zero: its report is still shown.
-	now, _ := s.deps.Git.Source(ctx, c.Path)
+	now, _ := source(ctx, c.Path)
 	return s.view(ctx, c, r, now), nil
+}
+
+// readOnce remembers the first answer of read, for one request about one
+// worktree. An error is not kept: the next caller may have more time.
+func readOnce(read readSource) readSource {
+	var kept *evidence.SourceState
+	return func(ctx context.Context, dir string) (evidence.SourceState, error) {
+		if kept != nil {
+			return *kept, nil
+		}
+		now, err := read(ctx, dir)
+		if err == nil {
+			kept = &now
+		}
+		return now, err
+	}
 }
 
 // Submit stores a summary in format for the worktree that contains dir,
@@ -126,10 +157,9 @@ func (s *Service) Submit(ctx context.Context, dir, text string, format Format) (
 	if !ok || c.LastRunID == nil {
 		return View{}, fmt.Errorf("%w: %s", ErrNotTested, root)
 	}
-	base := s.baseTip(ctx, c)
 	snapshot := s.facts(ctx, c, evidence.SourceState{})
 	return s.change(ctx, c, true, func(r Report, now evidence.SourceState, at time.Time) (Report, error) {
-		next, err := Submit(r, text, format, now, base, at)
+		next, err := Submit(r, text, format, now, at)
 		if err != nil {
 			return r, err
 		}
@@ -209,11 +239,12 @@ func (s *Service) Change(ctx context.Context, id string, apply func(r Report, no
 }
 
 // Stored returns a known checkout's stored report and the code its worktree
-// holds now, zero when it cannot be read.
+// holds now, zero when it cannot be read. Merges are decided on that code,
+// so every call reads it afresh, after the report.
 func (s *Service) Stored(ctx context.Context, id string) (Report, evidence.SourceState, error) {
-	c, err := s.checkout(id)
-	if err != nil {
-		return Report{}, evidence.SourceState{}, err
+	c, ok := s.deps.Checkouts.Locate(id)
+	if !ok {
+		return Report{}, evidence.SourceState{}, ErrNotFound
 	}
 	s.mu.Lock()
 	r, err := s.load(id)
@@ -367,17 +398,4 @@ func (s *Service) facts(ctx context.Context, c evidence.Checkout, now evidence.S
 		}
 	}
 	return facts
-}
-
-// baseTip is the commit c's base branch is at now, "" when it has none or
-// it cannot be read: a missing base only leaves the record shorter.
-func (s *Service) baseTip(ctx context.Context, c evidence.Checkout) string {
-	if c.Base == nil || *c.Base == "" {
-		return ""
-	}
-	tip, err := s.deps.Git.Resolve(ctx, c.Path, *c.Base+"^{commit}")
-	if err != nil {
-		return ""
-	}
-	return tip
 }

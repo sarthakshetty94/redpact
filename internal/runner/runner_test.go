@@ -21,7 +21,16 @@ const root = "/repo"
 
 const unitSettings = `{"tests": {"unit": {"mode": "in-process", "command": "go test"}}}`
 
-func TestTestRejectsRequest(t *testing.T) {
+// runTests plans req and runs it, as the recorder does, without a record.
+func runTests(ctx context.Context, s Tester, req Request, env []string, obs Observer) ([]TestRun, error) {
+	plan, err := s.Check(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return s.RunIn(ctx, plan.Root, plan.Tests, plan.Workspace, env, Vars(plan.Scope, plan.MergeBase, ""), obs), nil
+}
+
+func TestCheckRejectsRequest(t *testing.T) {
 	tests := []struct {
 		name     string
 		worktree error
@@ -51,7 +60,7 @@ func TestTestRejectsRequest(t *testing.T) {
 				Files:    files,
 				Executor: &fakeExecutor{t: t},
 			}
-			_, err := s.Test(context.Background(), Request{Dir: root + "/sub", Names: tt.names})
+			_, err := s.Check(context.Background(), Request{Dir: root + "/sub", Names: tt.names})
 			var rerr *Error
 			if !errors.As(err, &rerr) || rerr.Code != tt.want {
 				t.Fatalf("err = %v, want code %s", err, tt.want)
@@ -62,23 +71,13 @@ func TestTestRejectsRequest(t *testing.T) {
 
 func TestTestRuns(t *testing.T) {
 	tests := []struct {
-		name        string
-		exitCode    int
-		wantStatus  Status
-		wantVerdict evidence.Verdict
+		name       string
+		exitCode   int
+		wantStatus Status
 	}{
-		{
-			name: "exit 0 passes", exitCode: 0,
-			wantStatus: Passed, wantVerdict: evidence.Verdict{State: evidence.StateReady, Reasons: []evidence.Reason{}},
-		},
-		{
-			name: "exit 1 fails", exitCode: 1,
-			wantStatus: Failed, wantVerdict: evidence.Verdict{State: evidence.StateUnverified, Reasons: []evidence.Reason{evidence.ReasonNotCompared}},
-		},
-		{
-			name: "any other non-zero exit fails", exitCode: 2,
-			wantStatus: Failed, wantVerdict: evidence.Verdict{State: evidence.StateUnverified, Reasons: []evidence.Reason{evidence.ReasonNotCompared}},
-		},
+		{name: "exit 0 passes", exitCode: 0, wantStatus: Passed},
+		{name: "exit 1 fails", exitCode: 1, wantStatus: Failed},
+		{name: "any other non-zero exit fails", exitCode: 2, wantStatus: Failed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,49 +89,24 @@ func TestTestRuns(t *testing.T) {
 			obs := &fakeObserver{}
 			s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec}
 
-			got, err := s.Test(context.Background(), Request{Dir: root + "/sub", Observer: obs})
+			got, err := runTests(context.Background(), s, Request{Dir: root + "/sub"}, nil, obs)
 			if err != nil {
 				t.Fatalf("Test: %v", err)
 			}
 			if exec.dir != root || exec.line != "go test" {
 				t.Fatalf("ran %q in %q, want %q in %q", exec.line, exec.dir, "go test", root)
 			}
-			if len(got.Tests) != 1 {
-				t.Fatalf("tests = %+v, want one", got.Tests)
+			if len(got) != 1 {
+				t.Fatalf("tests = %+v, want one", got)
 			}
-			run := got.Tests[0]
+			run := got[0]
 			if run.Name != "unit" || run.Mode != config.ModeInProcess || run.ExitCode != tt.exitCode || run.Status != tt.wantStatus || run.Detail != "" {
 				t.Fatalf("run = %+v, want name unit, exit %d, status %s and no detail", run, tt.exitCode, tt.wantStatus)
-			}
-			if !reflect.DeepEqual(evidence.Decide(got.Facts), tt.wantVerdict) {
-				t.Fatalf("facts %+v do not give verdict %+v", got.Facts, tt.wantVerdict)
-			}
-			if !reflect.DeepEqual(got.Verdict, tt.wantVerdict) {
-				t.Fatalf("verdict = %+v, want %+v", got.Verdict, tt.wantVerdict)
-			}
-			if got.Root != root {
-				t.Fatalf("root = %q, want %q", got.Root, root)
 			}
 			if obs.started != "unit go test" || obs.output.String() != "unit: command output\n" || obs.finished.Status != tt.wantStatus {
 				t.Fatalf("observer saw started %q, output %q, finished %+v; want the test, its output and its result", obs.started, obs.output.String(), obs.finished)
 			}
 		})
-	}
-}
-
-func TestTestReturnsWarnings(t *testing.T) {
-	files := fakeFiles{root + "/" + config.SettingsFile: []byte(`{"tests": {"unit": {"command": "go test"}}}`)}
-	s := Tester{
-		Worktree: fakeWorktree{root: root},
-		Files:    files,
-		Executor: &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return 0 }},
-	}
-	got, err := s.Test(context.Background(), Request{Dir: root})
-	if err != nil {
-		t.Fatalf("Test: %v", err)
-	}
-	if len(got.Warnings) != 1 {
-		t.Fatalf("warnings = %v, want one about the missing mode", got.Warnings)
 	}
 }
 
@@ -144,15 +118,15 @@ func TestTestRunsInDir(t *testing.T) {
 		Files:    files,
 		Executor: exec,
 	}
-	got, err := s.Test(context.Background(), Request{Dir: root})
+	got, err := runTests(context.Background(), s, Request{Dir: root}, nil, &fakeObserver{})
 	if err != nil {
 		t.Fatalf("Test: %v", err)
 	}
 	if exec.dir != root+"/services/api" {
 		t.Fatalf("ran in %q, want %q", exec.dir, root+"/services/api")
 	}
-	if got.Tests[0].Status != Passed {
-		t.Fatalf("run = %+v, want passed", got.Tests[0])
+	if got[0].Status != Passed {
+		t.Fatalf("run = %+v, want passed", got[0])
 	}
 }
 
@@ -204,13 +178,13 @@ func TestTestPassesEnv(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			files := fakeFiles{root + "/" + config.SettingsFile: []byte(tt.settings)}
-			exec := &envExecutor{files: files}
+			exec := &envExecutor{}
 			s := Tester{
 				Worktree: fakeWorktree{root: root},
 				Files:    files,
 				Executor: exec,
 			}
-			if _, err := s.Test(context.Background(), Request{Dir: root, Env: tt.env}); err != nil {
+			if _, err := runTests(context.Background(), s, Request{Dir: root}, tt.env, &fakeObserver{}); err != nil {
 				t.Fatalf("Test: %v", err)
 			}
 			if !reflect.DeepEqual(exec.env, tt.want) {
@@ -246,11 +220,11 @@ func TestTestStopsCommands(t *testing.T) {
 					cancel()
 				}()
 			}
-			got, err := s.Test(ctx, Request{Dir: root})
+			got, err := runTests(ctx, s, Request{Dir: root}, nil, &fakeObserver{})
 			if err != nil {
 				t.Fatalf("Test: %v", err)
 			}
-			if run := got.Tests[0]; run.Status != RunnerFailed || run.Detail != tt.wantDetail {
+			if run := got[0]; run.Status != RunnerFailed || run.Detail != tt.wantDetail {
 				t.Fatalf("run = %+v, want runner_failed with %q", run, tt.wantDetail)
 			}
 		})
@@ -266,8 +240,7 @@ func (blockingExecutor) Run(ctx context.Context, _, _ string, _ []string, _ io.W
 }
 
 type envExecutor struct {
-	files fakeFiles
-	env   []string
+	env []string
 }
 
 func (e *envExecutor) Run(_ context.Context, dir, _ string, env []string, _ io.Writer) (int, error) {
@@ -367,17 +340,26 @@ func TestTestReportsCommandsTheShellCannotRun(t *testing.T) {
 				Files:    files,
 				Executor: &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return tt.code }},
 			}
-			got, err := s.Test(context.Background(), Request{Dir: root})
+			got, err := runTests(context.Background(), s, Request{Dir: root}, nil, &fakeObserver{})
 			if err != nil {
 				t.Fatalf("Test: %v", err)
 			}
-			run := got.Tests[0]
+			run := got[0]
 			if run.Status != tt.wantStatus || run.Detail != tt.wantDetail || run.ExitCode != tt.code {
 				t.Fatalf("run = %+v, want %s with detail %q", run, tt.wantStatus, tt.wantDetail)
 			}
+
+			// A record of such a run says it proved nothing.
+			h := newHarness(t)
+			h.files.write(recordRoot+"/"+config.SettingsFile, []byte(settings))
+			h.service.Runner.Executor = s.Executor
+			recorded, err := h.service.Test(context.Background(), RecordRequest{Dir: recordRoot})
+			if err != nil {
+				t.Fatalf("Recorder.Test: %v", err)
+			}
 			wantNotRun := tt.wantStatus == RunnerFailed
-			if got.Facts.NotRun != wantNotRun {
-				t.Fatalf("facts = %+v, want NotRun %v", got.Facts, wantNotRun)
+			if got := slices.Contains(recorded.Verdict.Reasons, evidence.ReasonNotRun); got != wantNotRun {
+				t.Fatalf("verdict = %+v, want not run %v", recorded.Verdict, wantNotRun)
 			}
 		})
 	}

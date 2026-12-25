@@ -92,7 +92,7 @@ func TestCheckoutFollowsTheBase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fg := newBasesGit(tt.branch)
-			r := New(fg, &fakeStore{}, fakeClock{})
+			r := New(fg, fakeClock{})
 			r.Note(context.Background(), testedOnMain())
 			tt.change(fg)
 
@@ -114,7 +114,7 @@ func TestCheckoutFollowsTheBase(t *testing.T) {
 // many checkouts it has.
 func TestListReadsTheBaseOnce(t *testing.T) {
 	fg := newBasesGit("feature")
-	r := New(fg, &fakeStore{}, fakeClock{})
+	r := New(fg, fakeClock{})
 	r.Note(context.Background(), testedOnMain())
 	r.Note(context.Background(), run("r2", "bbbbbbbbbbbb", "/wt/b", evidence.StatusFinished, t0))
 	r.CacheReads(2 * time.Second)
@@ -157,7 +157,7 @@ func TestCheckoutFollowsThePickedBaseInGit(t *testing.T) {
 
 	ctx := context.Background()
 	cli := git.NewTracked()
-	r := New(cli, &fakeStore{}, fakeClock{})
+	r := New(cli, fakeClock{})
 	id := evidence.CheckoutID(repo)
 	finished := run("r1", id, repo, evidence.StatusFinished, t0)
 	finished.Base = &evidence.BaseRef{Branch: "main", Commit: tip}

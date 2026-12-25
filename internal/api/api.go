@@ -59,6 +59,8 @@ type Runs interface {
 type Checkouts interface {
 	List() []evidence.Checkout
 	Get(id string) (evidence.Checkout, bool)
+	// Locate finds a checkout's path without reading the code it holds.
+	Locate(id string) (evidence.Checkout, bool)
 }
 
 // Adder adds a worktree by path.
@@ -201,7 +203,6 @@ func New(cfg Config, port int) http.Handler {
 	api.HandleFunc("GET /api/v1/schemas/{name}", h.getSchema)
 	api.HandleFunc("GET /api/v1/events", h.events)
 
-	api.HandleFunc("GET /api/v1/checkouts", h.listCheckouts)
 	api.HandleFunc("POST /api/v1/checkouts", h.addCheckout)
 	resource(api, "/api/v1/checkouts/{id}", map[string]http.HandlerFunc{
 		"GET":                 h.getCheckout,
@@ -228,9 +229,7 @@ func New(cfg Config, port int) http.Handler {
 	api.HandleFunc("POST /api/v1/checkouts/{id}/questions", h.askQuestion)
 	api.HandleFunc("POST /api/v1/checkouts/{id}/setupQuestions", h.askSetup)
 
-	api.HandleFunc("GET /api/v1/repos", h.listRepos)
 	api.HandleFunc("GET /api/v1/repos/{repo}/graph", h.repoGraph)
-	api.HandleFunc("GET /api/v1/repos/{repo}/work", h.work)
 	api.HandleFunc("GET /api/v1/repos/{repo}/tests", h.repoTests)
 	api.HandleFunc("GET /api/v1/repos/{repo}/base", h.repoBase)
 	api.HandleFunc("POST /api/v1/repos/{repo}/base", h.setRepoBase)
@@ -487,14 +486,6 @@ func (h *handler) getRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, run)
-}
-
-func (h *handler) listCheckouts(w http.ResponseWriter, r *http.Request) {
-	list := h.Checkouts.List()
-	if list == nil {
-		list = []evidence.Checkout{}
-	}
-	writeJSON(w, http.StatusOK, list)
 }
 
 func (h *handler) getCheckout(w http.ResponseWriter, r *http.Request) {

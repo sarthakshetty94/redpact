@@ -41,7 +41,6 @@ type Engine interface {
 
 // Run is a run that is queued or running.
 type Run struct {
-	ID       string
 	Checkout string
 	Worktree string
 }
@@ -533,7 +532,6 @@ func (s Swept) String() string {
 // any run whose record says so, such as a merge's or one run outside the
 // runtime.
 type RecordedRuns struct {
-	// Scheduler is nil outside the runtime.
 	Scheduler interface{ Live(id string) bool }
 	// Runs lists the runs to look through for unfinished ones.
 	Runs func() ([]evidence.Run, error)
@@ -542,7 +540,7 @@ type RecordedRuns struct {
 }
 
 func (r RecordedRuns) Live(id string) bool {
-	if r.Scheduler != nil && r.Scheduler.Live(id) {
+	if r.Scheduler.Live(id) {
 		return true
 	}
 	run, err := r.Load(id)
@@ -557,7 +555,7 @@ func (r RecordedRuns) Active() ([]Run, error) {
 	var active []Run
 	for _, run := range runs {
 		if run.Unfinished() {
-			active = append(active, Run{ID: run.ID, Checkout: run.CheckoutID, Worktree: run.Worktree})
+			active = append(active, Run{Checkout: run.CheckoutID, Worktree: run.Worktree})
 		}
 	}
 	return active, nil

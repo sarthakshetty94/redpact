@@ -26,12 +26,12 @@ func TestTestAddsLocalValues(t *testing.T) {
 	const withEnv = `{"tests": {"unit": {"mode": "in-process", "command": "go test",
 	  "env": {"set": {"APP_ENV": "test"}}}}}`
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(withEnv)}
-	exec := &envExecutor{files: files}
+	exec := &envExecutor{}
 	locals := &fakeLocals{values: map[string]string{"DATABASE_URL": "local", "APP_ENV": "local", "API_KEY": "k-123"}}
 	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Locals: locals}
 
 	env := []string{"PATH=/bin", "DATABASE_URL=shell", "EDITOR=vim"}
-	if _, err := s.Test(context.Background(), Request{Dir: root, Env: env}); err != nil {
+	if _, err := runTests(context.Background(), s, Request{Dir: root}, env, &fakeObserver{}); err != nil {
 		t.Fatalf("Test: %v", err)
 	}
 	// Local values replace the caller's, env.set wins over both, and
@@ -57,7 +57,7 @@ func TestTestMasksLocalValues(t *testing.T) {
 	obs := &fakeObserver{}
 	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec,
 		Locals: &fakeLocals{values: map[string]string{"API_KEY": "secret-123"}}}
-	if _, err := s.Test(context.Background(), Request{Dir: root, Observer: obs}); err != nil {
+	if _, err := runTests(context.Background(), s, Request{Dir: root}, nil, obs); err != nil {
 		t.Fatalf("Test: %v", err)
 	}
 	got := strings.ReplaceAll(obs.output.String(), "unit: ", "")
@@ -70,11 +70,11 @@ func TestTestFailsWhenLocalValuesCannotBeRead(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(unitSettings)}
 	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: &fakeExecutor{t: t},
 		Locals: &fakeLocals{err: errors.New("bad env.json")}}
-	out, err := s.Test(context.Background(), Request{Dir: root})
+	runs, err := runTests(context.Background(), s, Request{Dir: root}, nil, &fakeObserver{})
 	if err != nil {
 		t.Fatalf("Test: %v", err)
 	}
-	if len(out.Tests) != 1 || out.Tests[0].Status != RunnerFailed || !strings.Contains(out.Tests[0].Detail, "bad env.json") {
-		t.Fatalf("tests = %+v, want one runner_failed naming the error", out.Tests)
+	if len(runs) != 1 || runs[0].Status != RunnerFailed || !strings.Contains(runs[0].Detail, "bad env.json") {
+		t.Fatalf("tests = %+v, want one runner_failed naming the error", runs)
 	}
 }

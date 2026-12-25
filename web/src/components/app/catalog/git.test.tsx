@@ -5,9 +5,9 @@ import { GitGraph, FileViewer } from "../git-graph";
 afterEach(cleanup);
 
 it("selects a commit from the graph and shows its parents", async () => {
-  const commit = { sha: "ab12345", parents: ["0123456"], message: "Fix cache", author: "Alex", at: "2026-12-12", verdict: null };
+  const commit = { sha: "ab12345", parents: ["0123456"], message: "Fix cache", author: "Alex", at: "2026-12-12" };
   const read = vi.fn(async () => ({ files: [], truncated: false }));
-  render(<GitGraph graph={{ repoId: "1", repo: "demo", base: "main", branches: [], commits: [commit], truncated: false }} read={read} />);
+  render(<GitGraph graph={{ repoId: "1", branches: [], commits: [commit], truncated: false }} read={read} />);
   fireEvent.click(screen.getByRole("button", { name: /Fix cache/ }));
   expect(await screen.findByText("0123456")).toBeDefined();
 });

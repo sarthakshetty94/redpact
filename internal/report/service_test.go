@@ -283,13 +283,6 @@ type fakeGit struct {
 	files   git.DiffStat
 	logged  string
 	diffed  string
-
-	tips map[string]string
-}
-
-// Resolve answers from tips: a revision it does not hold names nothing.
-func (g *fakeGit) Resolve(_ context.Context, _, rev string) (string, error) {
-	return g.tips[rev], nil
 }
 
 // Root answers the worktree root for any folder below it.
@@ -325,6 +318,12 @@ type fakeCheckouts map[string]evidence.Checkout
 func (f fakeCheckouts) Get(id string) (evidence.Checkout, bool) {
 	c, ok := f[id]
 	return c, ok
+}
+
+func (f fakeCheckouts) Locate(id string) (evidence.Checkout, bool) { return f.Get(id) }
+
+func (f fakeCheckouts) GetWith(id string, _ readSource) (evidence.Checkout, bool) {
+	return f.Get(id)
 }
 
 type fakeRuns []evidence.Run

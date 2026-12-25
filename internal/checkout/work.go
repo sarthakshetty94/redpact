@@ -15,8 +15,8 @@ import (
 const boardReaders = 8
 
 // CacheBoard makes boards reuse what git answered about a checkout for up
-// to ttl, and share reads that overlap: History and the inbox ask for the
-// same boards at once. Agent states are still worked out afresh. Call it
+// to ttl, and share reads that overlap: every open tab asks for the same
+// inbox at once. Agent states are still worked out afresh. Call it
 // before the service is used.
 func (s *Service) CacheBoard(ttl time.Duration) {
 	s.boardReads = NewCache(s.now, ttl)
@@ -67,7 +67,7 @@ func (s *Service) item(ctx context.Context, c evidence.Checkout, base string) (I
 	if s.Agents != nil {
 		agentID = s.Agents.Running(c.ID)
 	}
-	it := NewItem(c, base, g.commits, g.working)
+	it := NewItem(c, base, g.working)
 	it.Files = slices.Clone(g.files)
 	// Merged by git, whoever merged it. A branch whose start cannot be read
 	// is not claimed merged; its delivery or report may still say so.
@@ -79,7 +79,6 @@ func (s *Service) item(ctx context.Context, c evidence.Checkout, base string) (I
 
 // checkoutGit is what git says about a checkout against its base branch.
 type checkoutGit struct {
-	commits []git.Commit
 	working git.Changes
 	files   []git.FileStat
 }
@@ -98,10 +97,6 @@ func (s *Service) gitOf(ctx context.Context, c evidence.Checkout, base string) (
 }
 
 func (s *Service) readGit(ctx context.Context, dir, base string) (checkoutGit, error) {
-	commits, err := s.git.Log(ctx, dir, base, git.MaxCommits)
-	if err != nil {
-		return checkoutGit{}, err
-	}
 	working, err := s.git.WorkingChanges(ctx, dir, git.MaxFiles)
 	if err != nil {
 		return checkoutGit{}, err
@@ -110,5 +105,5 @@ func (s *Service) readGit(ctx context.Context, dir, base string) (checkoutGit, e
 	if err != nil {
 		return checkoutGit{}, err
 	}
-	return checkoutGit{commits: commits, working: working, files: files}, nil
+	return checkoutGit{working: working, files: files}, nil
 }

@@ -112,7 +112,7 @@ func TestRunInWorkspaceContainer(t *testing.T) {
 func TestRunInWorkspaceContainerFresh(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
 	s := Tester{Executor: &svcExecutor{}, Containers: containers}
-	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, testWorkspace, []string{}, map[string]string{"REDPACT_SCOPE": "full"}, nil)
+	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, testWorkspace, []string{}, map[string]string{"REDPACT_SCOPE": "full"}, &fakeObserver{})
 	if !containers.fresh {
 		t.Fatal("a full run must start from a new workspace volume")
 	}
@@ -122,7 +122,7 @@ func TestRunInWorkspaceContainerCannotOpen(t *testing.T) {
 	containers := &fakeContainers{openErr: errors.New("pull eclipse-temurin:21-jdk: denied")}
 	host := &svcExecutor{}
 	s := Tester{Executor: host, Containers: containers}
-	runs := s.RunIn(context.Background(), root, []config.Def{{Name: "a", Command: "x"}, {Name: "b", Command: "y"}}, testWorkspace, []string{}, nil, nil)
+	runs := s.RunIn(context.Background(), root, []config.Def{{Name: "a", Command: "x"}, {Name: "b", Command: "y"}}, testWorkspace, []string{}, nil, &fakeObserver{})
 	for _, r := range runs {
 		if r.Status != RunnerFailed || !strings.Contains(r.Detail, "cannot start the workspace container: pull eclipse-temurin:21-jdk: denied") {
 			t.Fatalf("run %s = %+v", r.Name, r)
@@ -138,7 +138,7 @@ func TestRunInWorkspaceContainerReadsCollectedResults(t *testing.T) {
 	results := &fakeResults{cases: []evidence.Case{{Suite: "S", Name: "t", Status: evidence.CaseStatusFailed}}}
 	s := Tester{Executor: &svcExecutor{}, Containers: &fakeContainers{session: session}, Results: results}
 	def := config.Def{Name: "u", Command: "x", Dir: "server", Results: &config.Results{Format: config.JUnit, Path: "build/test-results/**/*.xml"}}
-	runs := s.RunIn(context.Background(), root, []config.Def{def}, testWorkspace, []string{}, nil, nil)
+	runs := s.RunIn(context.Background(), root, []config.Def{def}, testWorkspace, []string{}, nil, &fakeObserver{})
 	if runs[0].Status != Failed || !runs[0].CasesRead {
 		t.Fatalf("run = %+v", runs[0])
 	}
@@ -161,12 +161,12 @@ func TestRunInUsesTheGivenWorkspace(t *testing.T) {
 	s := Tester{Executor: host, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(`{"tests": {"u": {"mode": "in-process", "command": "x"}}}`)}}
 	ws := &config.Workspace{Image: "node:24-slim"}
-	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, ws, []string{}, nil, nil)
+	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, ws, []string{}, nil, &fakeObserver{})
 	if containers.opened != 1 || containers.ws.Image != "node:24-slim" || host.ran {
 		t.Fatalf("opened %d with %+v, host ran %v", containers.opened, containers.ws, host.ran)
 	}
 	containers.opened = 0
-	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, nil, []string{}, nil, nil)
+	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, nil, []string{}, nil, &fakeObserver{})
 	if containers.opened != 0 || !host.ran {
 		t.Fatalf("a nil workspace must run on the host: opened %d, host ran %v", containers.opened, host.ran)
 	}

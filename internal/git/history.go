@@ -357,12 +357,7 @@ func (CLI) File(ctx context.Context, repo, sha, path string) ([]string, bool, er
 // Log returns up to limit commits on HEAD in dir that base does not have,
 // newest first.
 func (CLI) Log(ctx context.Context, dir, base string, limit int) ([]Commit, error) {
-	return logRange(ctx, dir, base, "HEAD", limit)
-}
-
-// logRange is Log up to the commit tip names instead of HEAD.
-func logRange(ctx context.Context, dir, base, tip string, limit int) ([]Commit, error) {
-	out, err := output(ctx, dir, "log", "-z", logFormat, "-n", strconv.Itoa(limit), "--end-of-options", base+".."+tip, "--")
+	out, err := output(ctx, dir, "log", "-z", logFormat, "-n", strconv.Itoa(limit), "--end-of-options", base+"..HEAD", "--")
 	if err != nil {
 		return nil, err
 	}
@@ -393,23 +388,6 @@ func divergence(ctx context.Context, dir, base, tip string) (int, int, error) {
 	return ahead, behind, nil
 }
 
-// MergeBase returns the commit where HEAD in dir left base.
-func (CLI) MergeBase(ctx context.Context, dir, base string) (Commit, error) {
-	sha, err := output(ctx, dir, "merge-base", "--end-of-options", base, "HEAD")
-	if err != nil {
-		return Commit{}, err
-	}
-	out, err := output(ctx, dir, "log", "-z", logFormat, "-n", "1", "--end-of-options", strings.TrimSpace(sha), "--")
-	if err != nil {
-		return Commit{}, err
-	}
-	commits, err := parseCommits(out)
-	if err != nil || len(commits) != 1 {
-		return Commit{}, fmt.Errorf("git merge-base: no commit: %w", err)
-	}
-	return commits[0], nil
-}
-
 // WorkingChanges returns up to limit uncommitted changes in the worktree that
 // contains dir: tracked and untracked files that are not ignored, compared
 // with HEAD. It opens only files git status lists.
@@ -429,27 +407,19 @@ func (c CLI) WorkingChanges(ctx context.Context, dir string, limit int) (Changes
 		gone    bool
 	}
 	var entries []entry
-	tokens := strings.Split(out, "\x00")
-	for i := 0; i < len(tokens); i++ {
-		tok := tokens[i]
+	for _, tok := range strings.Split(out, "\x00") {
 		var e entry
 		switch {
 		case strings.HasPrefix(tok, "? "):
 			e.change = FileChange{Path: tok[2:], Status: StatusAdded}
-		case strings.HasPrefix(tok, "1 "), strings.HasPrefix(tok, "2 "):
-			// "1 XY sub mH mI mW hH hI path"; type 2 adds a score and
-			// the original path as the next token.
-			n := 9
-			if tok[0] == '2' {
-				n = 10
-				i++
-			}
-			f := strings.SplitN(tok, " ", n)
-			if len(f) != n {
+		case strings.HasPrefix(tok, "1 "):
+			// "1 XY sub mH mI mW hH hI path".
+			f := strings.SplitN(tok, " ", 9)
+			if len(f) != 9 {
 				return Changes{}, fmt.Errorf("git status: unexpected record %q", tok)
 			}
 			xy := f[1]
-			e.change.Path = f[n-1]
+			e.change.Path = f[8]
 			e.oldMode, e.oldOID = f[3], f[6]
 			e.gone = xy[1] == 'D' || (xy[0] == 'D' && xy[1] == '.')
 			switch {

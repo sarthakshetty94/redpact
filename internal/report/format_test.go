@@ -6,7 +6,7 @@ import (
 )
 
 func TestSubmitKeepsTheFormat(t *testing.T) {
-	r, err := Submit(Report{}, "<h1>Done</h1>", FormatHTML, codeA, "", t1)
+	r, err := Submit(Report{}, "<h1>Done</h1>", FormatHTML, codeA, t1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -17,7 +17,7 @@ func TestSubmitKeepsTheFormat(t *testing.T) {
 		t.Fatalf("view format = %q, want html", v.Summary.Format)
 	}
 	for _, format := range []Format{"", "pdf", "any"} {
-		if _, err := Submit(Report{}, "x", format, codeA, "", t1); !errors.Is(err, ErrFormat) {
+		if _, err := Submit(Report{}, "x", format, codeA, t1); !errors.Is(err, ErrFormat) {
 			t.Errorf("Submit(format %q) error = %v, want ErrFormat", format, err)
 		}
 	}

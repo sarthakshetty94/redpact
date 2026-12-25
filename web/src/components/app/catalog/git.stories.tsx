@@ -51,7 +51,7 @@ export const ParallelBranches: Story = {
       commits: graph.commits.map((commit, index) =>
         index < parallel.length ? { ...commit, parents: [graph.commits[parallel.length].sha] } : commit,
       ),
-      branches: parallel.map((name, index) => ({ name, sha: graph.commits[index].sha, remote: false, checkoutId: null })),
+      branches: parallel.map((name, index) => ({ name, sha: graph.commits[index].sha, remote: false })),
     },
   },
 };

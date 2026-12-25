@@ -11,10 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wo658/redpact/internal/config"
-	"github.com/wo658/redpact/internal/evidence"
 )
 
 // StackFile is where a repository keeps a saved project list, from its root.
@@ -55,7 +53,6 @@ type Lists struct {
 	Files   Files
 	Compose Compose
 	Store   ListStore
-	Clock   evidence.Clock
 }
 
 // Codes of list requests that could not be done.
@@ -174,9 +171,8 @@ func (r ProjectCheckResult) Problems() []string {
 }
 
 type listCheck struct {
-	Digest    string    `json:"digest"`
-	State     ListState `json:"state"`
-	CheckedAt time.Time `json:"checkedAt"`
+	Digest string    `json:"digest"`
+	State  ListState `json:"state"`
 }
 
 // Scan reads the repositories in dirs and proposes a list from their
@@ -371,7 +367,7 @@ func (l Lists) Check(ctx context.Context, content []byte) (ProjectCheckResult, e
 	if len(res.Problems()) > 0 {
 		res.State = ListBroken
 	}
-	rec, err := json.Marshal(listCheck{Digest: projectDigest(content), State: res.State, CheckedAt: l.Clock.Now().UTC()})
+	rec, err := json.Marshal(listCheck{Digest: projectDigest(content), State: res.State})
 	if err != nil {
 		return ProjectCheckResult{}, err
 	}

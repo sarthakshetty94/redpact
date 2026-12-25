@@ -188,7 +188,7 @@ const data: Record<string, unknown> = {
   "projects/0/inbox": { rows },
   "projects/1/inbox": { rows: [] },
   "repos/0/graph": graph,
-  "repos/1/graph": { ...graph, repo: "parent-app", commits: [], branches: [] },
+  "repos/1/graph": { ...graph, commits: [], branches: [] },
   "repos/0/baseApp": { ok: true, app: { ...sampleApp, state: "stopped" } },
   "repos/0/localValues": { ok: true, repo: "/work/web", names: ["LLM_API_KEY"], hints: { LLM_API_KEY: "wxyz" } },
   "repos/0/localValues/LLM_API_KEY": { ok: true, name: "LLM_API_KEY", value: "sample-key-0123456789-wxyz" },
@@ -259,7 +259,6 @@ export const sampleRead: Read = async (path, signal) => {
   if (path.includes("/logs/")) {
     return logs[decodeURIComponent(path.split("/logs/")[1])] ?? "BUILD SUCCESSFUL";
   }
-  path = path.replace(/\?scope=unmerged$/, "");
   if (/^reports\/[^/]+$/.test(path) && !data[path]) {
     return draft(path.slice("reports/".length));
   }

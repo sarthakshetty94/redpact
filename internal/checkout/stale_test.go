@@ -75,7 +75,7 @@ func twoRepos(t *testing.T) (*Registry, *reposGit) {
 		trees: map[string][]string{"/r1": {"/r1", "/r1/a", "/r1/b"}, "/r2": {"/r2", "/r2/a"}},
 		bases: map[string]string{"/r1": "main", "/r2": "main"},
 	}
-	r := New(g, &fakeStore{}, fakeClock{})
+	r := New(g, fakeClock{})
 	for _, dir := range []string{"/r1/a", "/r1/b", "/r2/a"} {
 		finished := run("r"+dir, evidence.CheckoutID(dir), dir, evidence.StatusFinished, t0)
 		finished.Source = &evidence.Source{End: &evidence.SourceState{Commit: "c1"}}
@@ -128,8 +128,8 @@ func TestHeardRereadsWhatMayHaveChanged(t *testing.T) {
 	}
 }
 
-// Boards follow the same events: what History and the inbox show is as old
-// as what List says.
+// Boards follow the same events: what the inbox shows is as old as what
+// List says.
 func TestBoardsRereadWhatMayHaveChanged(t *testing.T) {
 	for _, tc := range heardCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,28 +137,26 @@ func TestBoardsRereadWhatMayHaveChanged(t *testing.T) {
 			// The main worktrees are on the base, so only runs' are on boards.
 			g.trees = map[string][]string{"/r1": {"/r1/a", "/r1/b"}, "/r2": {"/r2/a"}}
 			var mu sync.Mutex
-			var logs []string
-			board := &fakeBoardGit{bases: g.bases, onLog: func(dir string) {
+			var dirs []string
+			boardGit := &fakeBoardGit{bases: g.bases, onWorking: func(dir string) {
 				mu.Lock()
 				defer mu.Unlock()
-				logs = append(logs, dir)
+				dirs = append(dirs, dir)
 			}}
-			s := NewService(board, fakeFiles{}, r)
+			s := NewService(boardGit, fakeFiles{}, r)
 			s.CacheBoard(time.Minute)
 			read := func() {
 				for _, repo := range []string{"/r1", "/r2"} {
-					if _, err := s.Work(t.Context(), evidence.RepoID(repo)); err != nil {
-						t.Fatal(err)
-					}
+					board(t, s, evidence.RepoID(repo))
 				}
 			}
 			read()
-			logs = nil
+			dirs = nil
 			s.Heard(tc.event)
 			read()
-			slices.Sort(logs)
-			if !slices.Equal(logs, tc.trees) {
-				t.Fatalf("read %v again, want %v", logs, tc.trees)
+			slices.Sort(dirs)
+			if !slices.Equal(dirs, tc.trees) {
+				t.Fatalf("read %v again, want %v", dirs, tc.trees)
 			}
 		})
 	}

@@ -38,11 +38,6 @@ type Git interface {
 // readTimeout bounds the git calls made when checkouts are read.
 const readTimeout = 10 * time.Second
 
-// Store caches the checkouts; the cache may be deleted and is rebuilt.
-type Store interface {
-	SaveCheckouts(list []evidence.Checkout) error
-}
-
 // Queue tells where checkouts wait in the run queue: the place of each
 // checkout's first waiting run (1 is next), by checkout ID.
 type Queue interface {
@@ -60,7 +55,6 @@ type Reports interface {
 // Registry is safe for concurrent use.
 type Registry struct {
 	git   Git
-	store Store
 	clock evidence.Clock
 
 	mu   sync.Mutex
@@ -96,8 +90,8 @@ func testedBy(run evidence.Run) tested {
 }
 
 // New returns an empty registry.
-func New(git Git, store Store, clock evidence.Clock) *Registry {
-	return &Registry{git: git, store: store, clock: clock, byID: map[string]evidence.Checkout{}, tested: map[string]tested{}, seen: map[string]time.Time{}}
+func New(git Git, clock evidence.Clock) *Registry {
+	return &Registry{git: git, clock: clock, byID: map[string]evidence.Checkout{}, tested: map[string]tested{}, seen: map[string]time.Time{}}
 }
 
 // Load rebuilds the registry from runs listed newest first, leaving out
@@ -126,7 +120,6 @@ func (r *Registry) Load(ctx context.Context, runs []evidence.Run) {
 	r.mu.Lock()
 	r.byID = built
 	r.tested = on
-	r.save()
 	r.mu.Unlock()
 }
 
@@ -155,7 +148,6 @@ func (r *Registry) Note(ctx context.Context, run evidence.Run) {
 	}
 	c.UpdatedAt = r.updatedAt(run)
 	r.byID[run.CheckoutID] = c
-	r.save()
 }
 
 // countsAsFull reports whether a run may set its checkout's verdict: a
@@ -315,11 +307,6 @@ func (r *Registry) updatedAt(run evidence.Run) time.Time {
 	}
 }
 
-// save writes the cache; it is only a cache, so failures are ignored.
-func (r *Registry) save() {
-	_ = r.store.SaveCheckouts(r.list())
-}
-
 // List returns the checkouts, most recently updated first: those with runs
 // and the other worktrees of their repositories.
 func (r *Registry) List() []evidence.Checkout {
@@ -417,7 +404,7 @@ type places struct {
 	runs, merges map[string]int
 }
 
-// withPosition fills a checkout's queuePosition; it is never cached, since
+// withPosition fills a checkout's queuePosition; it is never stored, since
 // it changes with every run that starts.
 func withPosition(c evidence.Checkout, positions places) evidence.Checkout {
 	if p, ok := positions.runs[c.ID]; ok {
@@ -466,6 +453,25 @@ func (r *Registry) findWorktree(id string, known []evidence.Checkout) (evidence.
 // Get returns one checkout: one with runs, or another worktree of a known
 // repository.
 func (r *Registry) Get(id string) (evidence.Checkout, bool) {
+	return r.GetWith(id, r.git.Source)
+}
+
+// readSource reads the code the worktree at dir holds, as Git.Source does.
+type readSource = func(ctx context.Context, dir string) (evidence.SourceState, error)
+
+// callerSource is git with the code read by the caller's function.
+type callerSource struct {
+	Git
+	source readSource
+}
+
+func (g callerSource) Source(ctx context.Context, dir string) (evidence.SourceState, error) {
+	return g.source(ctx, dir)
+}
+
+// GetWith is Get for a caller that needs the code as well: Get reads it
+// through source, which can keep the answer.
+func (r *Registry) GetWith(id string, source readSource) (evidence.Checkout, bool) {
 	positions := r.positions()
 	r.mu.Lock()
 	c, ok := r.byID[id]
@@ -479,7 +485,7 @@ func (r *Registry) Get(id string) (evidence.Checkout, bool) {
 	if !ok {
 		return c, false
 	}
-	return withProject(withDeliveryPosition(r.current(r.git, withPosition(c, positions), on, reports), positions), projectOf), true
+	return withProject(withDeliveryPosition(r.current(callerSource{r.git, source}, withPosition(c, positions), on, reports), positions), projectOf), true
 }
 
 // UseProjects sets how a repository's project is found: by its main

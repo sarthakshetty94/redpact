@@ -143,15 +143,6 @@ func (s Store) ReadLog(id, test string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(dir, "logs", PathElement(test)+".log"))
 }
 
-// SaveCheckouts writes the checkout cache, state/checkouts.json.
-func (s Store) SaveCheckouts(list []evidence.Checkout) error {
-	data, err := json.Marshal(list)
-	if err != nil {
-		return err
-	}
-	return WriteFileAtomic(filepath.Join(s.Dir, "state", "checkouts.json"), data, 0o600)
-}
-
 func (s Store) runDir(id string) (string, error) {
 	// An id that is not a run id names no run: readers see a missing one.
 	if !evidence.ValidRunID(id) {

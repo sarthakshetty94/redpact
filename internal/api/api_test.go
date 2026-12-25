@@ -215,7 +215,7 @@ func TestSecurity(t *testing.T) {
 // and none is asked before.
 func TestEveryRouteNeedsTheToken(t *testing.T) {
 	routes := []struct{ method, path string }{
-		{"GET", "/api/v1/schemas"}, {"GET", "/api/v1/repos"}, {"GET", "/api/v1/reports/" + reportID},
+		{"GET", "/api/v1/schemas"}, {"GET", "/api/v1/projects"}, {"GET", "/api/v1/reports/" + reportID},
 		{"GET", "/api/v1/projects/community/diagram"}, {"GET", "/api/v1/projects/community/diagram:render"},
 		{"GET", "/api/v1/checkouts/aaaaaaaaaaaa/status"}, {"POST", "/api/v1/checkouts/aaaaaaaaaaaa:release"},
 		{"POST", "/api/v1/checkouts/aaaaaaaaaaaa/runs"}, {"POST", "/api/v1/checkouts/aaaaaaaaaaaa:checkSettings"},
@@ -428,13 +428,11 @@ func TestReadRuns(t *testing.T) {
 	}
 }
 
-func TestCheckouts(t *testing.T) {
+func TestCheckout(t *testing.T) {
 	s := newServer(t, nil)
-	if body := readBody(t, s.do(t, "GET", "/api/v1/checkouts", "", nil)); !strings.HasPrefix(body, `[{"id":"aaaaaaaaaaaa"`) {
-		t.Fatalf("checkouts = %s", body)
-	}
-	if resp := s.do(t, "GET", "/api/v1/checkouts/aaaaaaaaaaaa", "", nil); resp.StatusCode != 200 {
-		t.Fatalf("checkout: status %d", resp.StatusCode)
+	resp := s.do(t, "GET", "/api/v1/checkouts/aaaaaaaaaaaa", "", nil)
+	if body := readBody(t, resp); resp.StatusCode != 200 || !strings.HasPrefix(body, `{"id":"aaaaaaaaaaaa"`) {
+		t.Fatalf("checkout = %d %s", resp.StatusCode, body)
 	}
 }
 
@@ -605,6 +603,8 @@ func (f fakeCheckouts) Get(id string) (evidence.Checkout, bool) {
 	return c, ok
 }
 
+func (f fakeCheckouts) Locate(id string) (evidence.Checkout, bool) { return f.Get(id) }
+
 func TestEventsRejectsBadLastEventID(t *testing.T) {
 	s := newServer(t, nil)
 	for _, last := range []string{"-1", "x", "1.5", "99999999999999999999"} {
@@ -728,6 +728,10 @@ func TestRemovedRoutes(t *testing.T) {
 		// Under the new prefix, the old shapes are gone too.
 		{"PUT", "/api/v1/repos/r1/localValues/A", `{"value":"v"}`},
 		{"POST", "/api/v1/agent/checkouts/aaaaaaaaaaaa/exploration", ""},
+		// Projects and their inboxes list repositories, checkouts and work.
+		{"GET", "/api/v1/checkouts", ""},
+		{"GET", "/api/v1/repos", ""},
+		{"GET", "/api/v1/repos/r1/work", ""},
 	} {
 		resp := s.do(t, tt.method, tt.path, tt.body, nil)
 		if body := readBody(t, resp); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "no such endpoint") {

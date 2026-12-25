@@ -147,9 +147,9 @@ func sameCommitted(a, b evidence.SourceState) bool {
 	return Committed(a).Same(Committed(b))
 }
 
-// Submit stores a new summary in format, written on source, while the base
-// branch is at base: the next version, with the open change requests closed.
-func Submit(r Report, text string, format Format, source evidence.SourceState, base string, at time.Time) (Report, error) {
+// Submit stores a new summary in format, written on source: the next
+// version, with the open change requests closed.
+func Submit(r Report, text string, format Format, source evidence.SourceState, at time.Time) (Report, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return r, ErrEmpty
@@ -162,7 +162,7 @@ func Submit(r Report, text string, format Format, source evidence.SourceState, b
 	}
 	r.Version++
 	r.Summary = &Summary{Text: text, Format: format, At: at, Source: source}
-	r.Submissions = append(slices.Clone(r.Submissions), Submission{Version: r.Version, Head: source.Commit, Base: base, At: at, Summary: text})
+	r.Submissions = append(slices.Clone(r.Submissions), Submission{Version: r.Version, Head: source.Commit, At: at, Summary: text})
 	// The caller's report keeps its own list.
 	r.ChangeRequests = slices.Clone(r.ChangeRequests)
 	for i, c := range r.ChangeRequests {

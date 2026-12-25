@@ -8,10 +8,7 @@ import (
 type Submission struct {
 	Version int `json:"version"`
 	// Head is the worktree's commit; uncommitted changes are not part of it.
-	Head string `json:"head"`
-	// Base is the commit the base branch was at; "" when there is none or
-	// it is not known.
-	Base string    `json:"base,omitempty"`
+	Head string    `json:"head"`
 	At   time.Time `json:"at"`
 	// Summary is the text submitted with the version; "" for versions
 	// stored before the texts were kept.

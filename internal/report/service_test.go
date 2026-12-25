@@ -327,6 +327,12 @@ func (f fakeCheckouts) Get(id string) (evidence.Checkout, bool) {
 	return c, ok
 }
 
+func (f fakeCheckouts) Locate(id string) (evidence.Checkout, bool) { return f.Get(id) }
+
+func (f fakeCheckouts) GetWith(id string, _ readSource) (evidence.Checkout, bool) {
+	return f.Get(id)
+}
+
 type fakeRuns []evidence.Run
 
 func (r *fakeRuns) Latest(string, int) []evidence.Run { return *r }

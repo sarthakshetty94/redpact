@@ -59,6 +59,8 @@ type Runs interface {
 type Checkouts interface {
 	List() []evidence.Checkout
 	Get(id string) (evidence.Checkout, bool)
+	// Locate finds a checkout's path without reading the code it holds.
+	Locate(id string) (evidence.Checkout, bool)
 }
 
 // Adder adds a worktree by path.

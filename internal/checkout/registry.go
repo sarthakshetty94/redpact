@@ -442,6 +442,25 @@ func (r *Registry) findWorktree(id string, known []evidence.Checkout) (evidence.
 // Get returns one checkout: one with runs, or another worktree of a known
 // repository.
 func (r *Registry) Get(id string) (evidence.Checkout, bool) {
+	return r.GetWith(id, r.git.Source)
+}
+
+// readSource reads the code the worktree at dir holds, as Git.Source does.
+type readSource = func(ctx context.Context, dir string) (evidence.SourceState, error)
+
+// callerSource is git with the code read by the caller's function.
+type callerSource struct {
+	Git
+	source readSource
+}
+
+func (g callerSource) Source(ctx context.Context, dir string) (evidence.SourceState, error) {
+	return g.source(ctx, dir)
+}
+
+// GetWith is Get for a caller that needs the code as well: Get reads it
+// through source, which can keep the answer.
+func (r *Registry) GetWith(id string, source readSource) (evidence.Checkout, bool) {
 	positions := r.positions()
 	r.mu.Lock()
 	c, ok := r.byID[id]
@@ -455,7 +474,7 @@ func (r *Registry) Get(id string) (evidence.Checkout, bool) {
 	if !ok {
 		return c, false
 	}
-	return withProject(withDeliveryPosition(r.current(r.git, withPosition(c, positions), on, reports), positions), projectOf), true
+	return withProject(withDeliveryPosition(r.current(callerSource{r.git, source}, withPosition(c, positions), on, reports), positions), projectOf), true
 }
 
 // UseProjects sets how a repository's project is found: by its main

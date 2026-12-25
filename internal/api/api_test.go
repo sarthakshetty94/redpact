@@ -605,6 +605,8 @@ func (f fakeCheckouts) Get(id string) (evidence.Checkout, bool) {
 	return c, ok
 }
 
+func (f fakeCheckouts) Locate(id string) (evidence.Checkout, bool) { return f.Get(id) }
+
 func TestEventsRejectsBadLastEventID(t *testing.T) {
 	s := newServer(t, nil)
 	for _, last := range []string{"-1", "x", "1.5", "99999999999999999999"} {

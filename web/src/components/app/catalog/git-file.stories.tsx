@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FileViewer } from "../git-graph";
-import { graph, read } from "./git-data";
+import { graph, read } from "../git-data";
 
 const meta = {
   title: "Redpact/Git Graph/FileViewer",

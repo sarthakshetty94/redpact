@@ -1,6 +1,6 @@
 import type { Graph, FileChange } from "@/api/generated/git";
-import type { Read } from "../resource";
-import { signupChanges, stat, total, vacancyChanges } from "../review-examples";
+import type { Read } from "./resource";
+import { signupChanges, stat, total, vacancyChanges } from "./review-examples";
 
 const [alerts, waitlist, cache, alertsTest, waitlistTest] = vacancyChanges;
 const file = (path: string, old: string[] | null, next: string[]): FileChange => ({

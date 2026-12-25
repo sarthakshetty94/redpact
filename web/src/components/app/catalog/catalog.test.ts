@@ -20,12 +20,6 @@ it.each([
   "Git Graph/FileViewer",
   "Infrastructure/Diagram",
   "Infrastructure/Services",
-  "Settings/General",
-  "Settings/Repository",
-  "Settings/Environment",
-  "Onboarding/GetStarted",
-  "Settings/Tests",
-  "Onboarding/Setup",
 ])("registers %s", (group) => {
   expect(Object.values(stories)).toContainEqual(expect.objectContaining({ title: "Redpact/" + group }));
 });

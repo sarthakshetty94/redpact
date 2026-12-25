@@ -140,7 +140,7 @@ func (d Docker) prepareArchive(ctx context.Context, s Spec, dir string) (*os.Fil
 			args = append(args, "--label", key+"="+v)
 		}
 	}
-	for _, key := range sorted(s.Env) {
+	for _, key := range sortedKeys(s.Env) {
 		args = append(args, "-e", key+"="+s.Env[key])
 	}
 	args = append(args, "--", s.Image)

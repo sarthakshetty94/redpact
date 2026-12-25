@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/wo658/redpact/internal/config"
 	"github.com/wo658/redpact/internal/evidence"
 )
 
@@ -60,7 +61,7 @@ func (s Store) SaveEnv(repoID string, values map[string]string) error {
 
 func checkEnv(values map[string]string) error {
 	for name, value := range values {
-		if !evidence.ValidEnvName(name) {
+		if !config.ValidEnvName(name) {
 			return fmt.Errorf("name %q must match [A-Za-z_][A-Za-z0-9_]*", name)
 		}
 		if value == "" {

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -92,18 +91,9 @@ func envDone(env Env, out api.EnvOutput, err error, secret string) int {
 	if out.Error != nil && secret != "" {
 		out.Error.Message = strings.ReplaceAll(out.Error.Message, secret, "[hidden]")
 	}
-	writeEnvJSON(env, out)
+	printJSON(env, out)
 	if out.Error == nil {
 		return ExitPassed
 	}
 	return exitFor(out.Error.Code)
-}
-
-func writeEnvJSON(env Env, out api.EnvOutput) {
-	enc := json.NewEncoder(env.Stdout)
-	enc.SetIndent("", "  ")
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(out); err != nil {
-		fmt.Fprintf(env.Stderr, "redpact: cannot write output: %v\n", err)
-	}
 }

@@ -337,11 +337,6 @@ func service(ctx context.Context, args []string, env Env) int {
 	return ExitPassed
 }
 
-type errorOut struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
 // envCodes are the error codes that mean an environment problem (exit 3);
 // the others are input problems the caller can fix (exit 2).
 var envCodes = []string{"git_missing", "docker_unavailable", "runtime_mismatch", "internal"}

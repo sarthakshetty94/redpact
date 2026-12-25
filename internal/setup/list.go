@@ -2,12 +2,11 @@ package setup
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -201,7 +200,7 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 		repo := ScannedRepo{Name: name, Root: root}
 		for _, file := range composeNames {
 			path := filepath.Join(root, file)
-			if found, err := l.exists(path); err != nil || !found {
+			if found, err := exists(l.Files, path); err != nil || !found {
 				if err != nil {
 					return ProjectScanResult{}, err
 				}
@@ -213,7 +212,7 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 				res.Warnings = append(res.Warnings, fmt.Sprintf("%s/%s: %v", name, file, err))
 				continue
 			}
-			for _, svc := range sortedKeys(cf.Services) {
+			for _, svc := range slices.Sorted(maps.Keys(cf.Services)) {
 				c := Candidate{Name: svc, From: name + "/" + file, Image: cf.Services[svc].Image}
 				problems := cf.Warnings
 				if err := config.CheckCompose(cf.Services[svc]); err != nil {
@@ -238,7 +237,7 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: %v", name, err))
 		}
 		if found {
-			for _, test := range sortedKeys(settings.Tests) {
+			for _, test := range slices.Sorted(maps.Keys(settings.Tests)) {
 				for _, u := range settings.Tests[test].Uses {
 					use, _ := config.ParseUse(u)
 					uses = append(uses, usage{repo: name, test: test, name: use.Name})
@@ -281,7 +280,7 @@ func (l Lists) Check(ctx context.Context, content []byte) (ProjectCheckResult, e
 	if err != nil {
 		return ProjectCheckResult{}, err
 	}
-	for _, name := range sortedKeys(list.Repos) {
+	for _, name := range slices.Sorted(maps.Keys(list.Repos)) {
 		repo := CheckedRepo{Name: name, Location: list.Repos[name]}
 		repo.Problems = l.checkRepo(ctx, repo.Location)
 		if other, ok := others[repo.Location]; ok {
@@ -293,7 +292,7 @@ func (l Lists) Check(ctx context.Context, content []byte) (ProjectCheckResult, e
 
 	files := map[string]config.ComposeFile{}
 	fileErr := map[string]error{}
-	for _, name := range sortedKeys(list.Services) {
+	for _, name := range slices.Sorted(maps.Keys(list.Services)) {
 		svc := list.Services[name]
 		c := CheckedService{Name: name, Kind: svc.Kind, Repo: svc.Repo}
 		switch svc.Kind {
@@ -334,7 +333,7 @@ func (l Lists) Check(ctx context.Context, content []byte) (ProjectCheckResult, e
 		res.Services = append(res.Services, c)
 	}
 
-	for _, name := range sortedKeys(list.Repos) {
+	for _, name := range slices.Sorted(maps.Keys(list.Repos)) {
 		if !usable[name] {
 			continue
 		}
@@ -347,7 +346,7 @@ func (l Lists) Check(ctx context.Context, content []byte) (ProjectCheckResult, e
 		if !found {
 			continue
 		}
-		for _, test := range sortedKeys(settings.Tests) {
+		for _, test := range slices.Sorted(maps.Keys(settings.Tests)) {
 			def := settings.Tests[test]
 			if len(def.Uses) == 0 {
 				continue
@@ -371,7 +370,7 @@ func (l Lists) Check(ctx context.Context, content []byte) (ProjectCheckResult, e
 	if len(res.Problems()) > 0 {
 		res.State = ListBroken
 	}
-	rec, err := json.Marshal(listCheck{Digest: projectDigest(content), State: res.State, CheckedAt: l.Clock.Now().UTC()})
+	rec, err := json.Marshal(listCheck{Digest: digest(content), State: res.State, CheckedAt: l.Clock.Now().UTC()})
 	if err != nil {
 		return ProjectCheckResult{}, err
 	}
@@ -396,7 +395,7 @@ func (l Lists) Apply(_ context.Context, content []byte, replace bool) (WriteResu
 		return WriteResult{}, err
 	}
 	var rec listCheck
-	if err := json.Unmarshal(data, &rec); err != nil || rec.Digest != projectDigest(content) {
+	if err := json.Unmarshal(data, &rec); err != nil || rec.Digest != digest(content) {
 		return WriteResult{}, &ProjectError{Code: ProjectNotChecked, Err: errors.New("this list differs from the last one `redpact project check` ran")}
 	}
 	if rec.State != ListPassed {
@@ -440,7 +439,7 @@ func (l Lists) Save(ctx context.Context, name, dir string, replace bool) (WriteR
 	member := false
 	urls := map[string]string{}
 	var missing []string
-	for _, repo := range sortedKeys(list.Repos) {
+	for _, repo := range slices.Sorted(maps.Keys(list.Repos)) {
 		loc := list.Repos[repo]
 		member = member || loc == root
 		url, err := l.Repos.Remote(ctx, loc)
@@ -471,7 +470,7 @@ func (l Lists) Save(ctx context.Context, name, dir string, replace bool) (WriteR
 		return WriteResult{}, err
 	}
 	res := WriteResult{Path: filepath.Join(root, StackFile), Action: ProjectCreated}
-	found, err := l.exists(res.Path)
+	found, err := exists(l.Files, res.Path)
 	if err != nil {
 		return WriteResult{}, err
 	}
@@ -543,18 +542,6 @@ func (l Lists) settings(root string) (config.Settings, bool, error) {
 	return settings, true, nil
 }
 
-func (l Lists) exists(path string) (bool, error) {
-	_, err := l.Files.ReadFile(path)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, fs.ErrNotExist):
-		return false, nil
-	default:
-		return false, err
-	}
-}
-
 // repoName names a repository after its folder, in the list's name shape,
 // and keeps names unique.
 func repoName(root string, taken map[string]string) string {
@@ -576,18 +563,4 @@ func repoName(root string, taken map[string]string) string {
 		name = fmt.Sprintf("%s-%d", base, i)
 	}
 	return name
-}
-
-func projectDigest(content []byte) string {
-	sum := sha256.Sum256(content)
-	return hex.EncodeToString(sum[:])
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

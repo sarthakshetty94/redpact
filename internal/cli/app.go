@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 
 	"github.com/wo658/redpact/internal/api"
 )
@@ -63,15 +61,15 @@ func appCommand(ctx context.Context, args []string, env Env) int {
 		return argumentError(env.Stderr, "redpact app", "unknown action", action, "start", "stop")
 	}
 	if env.BaseApps == nil {
-		writeAppJSON(env, api.BaseAppOutput{Error: &api.Problem{Code: "internal", Message: "base branch apps need Redpact's data folder, which this machine does not have"}})
+		printJSON(env, api.BaseAppOutput{Error: &api.Problem{Code: "internal", Message: "base branch apps need Redpact's data folder, which this machine does not have"}})
 		return ExitEnv
 	}
 	out, err := call(env.BaseApps, ctx, env.Dir)
 	if err != nil {
-		writeAppJSON(env, api.BaseAppOutput{Error: &api.Problem{Code: "internal", Message: err.Error()}})
+		printJSON(env, api.BaseAppOutput{Error: &api.Problem{Code: "internal", Message: err.Error()}})
 		return ExitEnv
 	}
-	writeAppJSON(env, out)
+	printJSON(env, out)
 	switch {
 	case out.Error == nil:
 		return ExitPassed
@@ -79,14 +77,5 @@ func appCommand(ctx context.Context, args []string, env Env) int {
 		return ExitInput
 	default:
 		return ExitEnv
-	}
-}
-
-func writeAppJSON(env Env, out api.BaseAppOutput) {
-	enc := json.NewEncoder(env.Stdout)
-	enc.SetIndent("", "  ")
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(out); err != nil {
-		fmt.Fprintf(env.Stderr, "redpact: cannot write output: %v\n", err)
 	}
 }

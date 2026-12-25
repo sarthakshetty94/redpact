@@ -90,20 +90,3 @@ func (m *Masker) match(rest []byte) int {
 	}
 	return 0
 }
-
-// ValidEnvName reports whether name can be an environment variable:
-// [A-Za-z_][A-Za-z0-9_]*.
-func ValidEnvName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for i, c := range name {
-		switch {
-		case c == '_', c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z':
-		case c >= '0' && c <= '9' && i > 0:
-		default:
-			return false
-		}
-	}
-	return true
-}

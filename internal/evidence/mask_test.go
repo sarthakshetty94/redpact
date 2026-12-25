@@ -45,23 +45,3 @@ func TestMaskerHoldsOnlyAPossiblePrefix(t *testing.T) {
 		t.Errorf("got %q, want the text before the possible value", got)
 	}
 }
-
-func TestValidName(t *testing.T) {
-	tests := []struct {
-		name string
-		want bool
-	}{
-		{"DATABASE_URL", true},
-		{"_x1", true},
-		{"lower_ok", true},
-		{"", false},
-		{"1ABC", false},
-		{"A-B", false},
-		{"A B", false},
-	}
-	for _, tt := range tests {
-		if got := ValidEnvName(tt.name); got != tt.want {
-			t.Errorf("ValidName(%q) = %v, want %v", tt.name, got, tt.want)
-		}
-	}
-}

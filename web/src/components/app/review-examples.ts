@@ -174,7 +174,6 @@ export function total(changes: FileChange[]) {
   };
 }
 
-export const paths = vacancyChanges.map((file) => file.path);
 const common = { base: "main", report: null, run: null, repoId: "0", repo: "waitlist-api" };
 const at = (id: string) => ({ ...common, checkoutId: id, path: "/work/waitlist-api/" + id });
 export const rows: Tree[] = [

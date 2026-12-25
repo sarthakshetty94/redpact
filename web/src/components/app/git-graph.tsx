@@ -9,7 +9,7 @@ import { CommitFiles } from "./commit-files";
 import { Tabs, TabsList, TabsContent, TabsTrigger } from "@/components/ui/tabs";
 import { usePaneSize } from "@/components/ui/resizable";
 import { FileDiff } from "./file-diff";
-import { imageUrl, readApi, useResource, type Read } from "./resource";
+import { imageUrl, useResource, type Read } from "./resource";
 import type { Graph, Commit, Tree, File, Changes } from "@/api/generated/git";
 
 const colors = Array.from({ length: 8 }, (_, i) => "var(--git-lane-" + (i + 1) + ")");
@@ -48,7 +48,7 @@ function x(lane: number) {
   return 16 + lane * 14;
 }
 
-export function GitGraph({ graph, read = readApi }: { graph: Graph; read?: Read }) {
+export function GitGraph({ graph, read }: { graph: Graph; read: Read }) {
   const [selection, select] = useState("");
   const [chosen, resize] = usePaneSize("graph-history");
   const height = Math.max(20, Math.min(80, chosen ?? 55));

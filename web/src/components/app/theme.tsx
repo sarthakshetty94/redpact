@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { Choice } from "./choice";
 
-export type Theme = "system" | "light" | "dark";
+type Theme = "system" | "light" | "dark";
 export type ThemeProps = { theme: Theme; onTheme: (theme: Theme) => void };
 
 const themes = [

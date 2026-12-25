@@ -1,6 +1,6 @@
 import type { Test } from "@/api/generated/evidence";
-import { diagramUrl } from "./catalog/diagram-example";
-import { graph as exampleGraph, read as readCommit } from "./catalog/git-data";
+import { diagramUrl } from "./diagram-example";
+import { graph as exampleGraph, read as readCommit } from "./git-data";
 import { rows, signupChanges, total, vacancyChanges } from "./review-examples";
 import type { Workspace } from "./navigation";
 import type { Read, Write } from "./resource";
@@ -217,7 +217,7 @@ const data: Record<string, unknown> = {
     unreadable: ["~/.ssh", "~/.aws"],
     dataFolderUnreadable: true,
     roles: [
-      { role: "review", writes: "nothing", tools: ["Read", "Grep", "Glob"], denied: ["WebFetch"], network: "none" },
+      { role: "ask", writes: "nothing", tools: ["Read", "Grep", "Glob"], denied: ["WebFetch"], network: "none" },
       { role: "merge", writes: "worktree", tools: ["Read", "Edit", "Bash(./gradlew test)"], denied: ["WebFetch"], network: "none" },
     ],
   },

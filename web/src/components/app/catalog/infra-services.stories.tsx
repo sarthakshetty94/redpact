@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { BaseApp } from "@/api/generated/checkout";
 import type { Service } from "@/model/services";
-import { AppRow, Services, type BaseAppVerb } from "./infra";
+import { AppRow, Services, type BaseAppVerb } from "../infra";
 
 const running: BaseApp = {
   repoId: "r1",

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Diagram } from "./infra";
-import { diagramUrl } from "./diagram-example";
+import { Diagram } from "../infra";
+import { diagramUrl } from "../diagram-example";
 const meta = {
   title: "Redpact/Infrastructure/Diagram",
   component: Diagram,

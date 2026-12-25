@@ -1,7 +1,7 @@
 import { GitCommitHorizontal } from "lucide-react";
 import type { Commit } from "@/api/generated/report";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { VerdictBadge } from "./worktree-list";
+import { VerdictBadge } from "./verdict-badge";
 
 /** A report's ordered commits. Missing per-commit verdicts stay unlabeled. */
 export function CommitHistory({ commits }: { commits: Commit[] }) {

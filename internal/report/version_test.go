@@ -3,6 +3,8 @@ package report
 import (
 	"reflect"
 	"testing"
+
+	"github.com/wo658/redpact/internal/evidence"
 )
 
 // twoVersions is a report through two versions: v1 on base b1, a change
@@ -13,9 +15,8 @@ func twoVersions(t *testing.T) Report {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r, err = RequestChanges(r, "rename it", t2); err != nil {
-		t.Fatal(err)
-	}
+	r = Conflicted(r, evidence.Delivery{}, "merge main in", t2)
+	r.Delivery = nil
 	if r, err = Submit(r, "renamed", FormatMarkdown, codeB, "b2", t3); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func TestVersionHistoryIsKept(t *testing.T) {
 		t.Fatalf("submissions = %+v, want %+v", r.Submissions, wantSubs)
 	}
 	two := 2
-	wantRequests := []ChangeRequest{{ID: 1, Body: "rename it", At: t2, Version: 1, AnsweredBy: &two}}
+	wantRequests := []ChangeRequest{{ID: 1, Body: "merge main in", At: t2, By: ByRedpact, Version: 1, AnsweredBy: &two}}
 	if !reflect.DeepEqual(r.ChangeRequests, wantRequests) {
 		t.Fatalf("change requests = %+v, want %+v", r.ChangeRequests, wantRequests)
 	}

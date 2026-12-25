@@ -53,10 +53,6 @@ func (f *fakeReports) Submit(_ context.Context, dir, summary string, format repo
 	return f.answer(fmt.Sprintf("submit %s %q %s", dir, summary, format), reportID)
 }
 
-func (f *fakeReports) RequestChanges(_ context.Context, id, body string) (report.View, error) {
-	return f.answer(fmt.Sprintf("request %s %q", id, body), id)
-}
-
 func TestReportRoutes(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -70,8 +66,6 @@ func TestReportRoutes(t *testing.T) {
 	}{
 		{name: "read", method: "GET", path: "/api/v1/reports/" + reportID, want: 200, wantCall: "get " + reportID},
 		{name: "read an unknown checkout", method: "GET", path: "/api/v1/reports/bbbbbbbbbbbb", want: 404, wantCode: "not_found", wantCall: "get bbbbbbbbbbbb"},
-		{name: "ask for changes", method: "POST", path: "/api/v1/reports/" + reportID + "/changeRequests", body: `{"body": "rename it"}`, want: 200, wantCall: "request " + reportID + ` "rename it"`},
-		{name: "ask for changes without a body", method: "POST", path: "/api/v1/reports/" + reportID + "/changeRequests", body: `{"body": ""}`, err: fmt.Errorf("%w: empty", report.ErrInvalid), want: 400, wantCode: "invalid_request", wantCall: "request " + reportID + ` ""`},
 		{name: "a broken store", method: "GET", path: "/api/v1/reports/" + reportID, err: errors.New("disk on fire"), want: 500, wantCode: "internal", wantCall: "get " + reportID},
 	}
 	for _, tt := range tests {

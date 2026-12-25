@@ -112,7 +112,7 @@ func TestClassify(t *testing.T) {
 			reasons: []Kind{KindReview, KindBaseMoved},
 		},
 		{
-			name:    "a person asked for changes",
+			name:    "Redpact asked for changes",
 			item:    Item{Verdict: verdictWith(evidence.StateReady), Report: &evidence.ReportRef{ID: "r", State: "draft", OpenRequests: 2}},
 			group:   GroupInProgress,
 			reasons: []Kind{KindChangesRequested},

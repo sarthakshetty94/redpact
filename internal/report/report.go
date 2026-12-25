@@ -1,9 +1,9 @@
 // Package report holds the work report: what an agent says
-// about a checkout's work, the changes a person asked for, and the rule
-// that turns both into a state. Merging the work is the person's decision:
+// about a checkout's work, what Redpact asks of it when a merge did not land,
+// and the rule that turns both into a state. Merging the work is the person's decision:
 // there is no approval apart from it.
 //
-// Service stores what agents and people say and joins it with the facts
+// Service stores what agents say and joins it with the facts
 // Redpact knows into the report the API and the CLI show. Merger delivers
 // the work a person asked for: it lands it on a local branch, testing the
 // merged code when that branch moved, or pushes it and opens a pull request
@@ -27,7 +27,7 @@ const MaxCommits = 50
 
 // Errors of the transitions.
 var (
-	// ErrEmpty: a summary or a change request has no text.
+	// ErrEmpty: a summary has no text.
 	ErrEmpty = errors.New("the text is empty")
 	// ErrVersionMismatch: a merge names another version than the current
 	// one: a newer summary came in after the person read it.
@@ -74,14 +74,15 @@ type Summary struct {
 	Source evidence.SourceState `json:"source"`
 }
 
-// ChangeRequest is a person asking for changes; the next summary closes it.
+// ChangeRequest is the merge manager asking for changes after a merge that
+// did not land; the next summary closes it.
 type ChangeRequest struct {
 	ID   int       `json:"id"`
 	Body string    `json:"body"`
 	At   time.Time `json:"at"`
 	Open bool      `json:"open"`
-	// By is ByRedpact when the merge manager asked, after a conflict; empty
-	// when a person did.
+	// By is ByRedpact; empty in requests people made while Redpact still
+	// took them.
 	By string `json:"by,omitempty"`
 	// Version is the report's version when the request was made: 0 before
 	// any summary, and for requests stored before versions were kept.
@@ -174,21 +175,5 @@ func Submit(r Report, text string, format Format, source evidence.SourceState, b
 		r.ChangeRequests[i].AnsweredBy = &answer
 	}
 	r.SubmittedAt, r.UpdatedAt = at, at
-	return r, nil
-}
-
-// RequestChanges adds a change request. It also stops a delivery that has
-// not landed: the work it was asked for is no longer what the person wants.
-func RequestChanges(r Report, body string, at time.Time) (Report, error) {
-	body = strings.TrimSpace(body)
-	if body == "" {
-		return r, ErrEmpty
-	}
-	next := 1
-	for _, c := range r.ChangeRequests {
-		next = max(next, c.ID+1)
-	}
-	r.ChangeRequests = append(slices.Clone(r.ChangeRequests), ChangeRequest{ID: next, Body: body, At: at, Open: true, Version: r.Version})
-	r.UpdatedAt = at
 	return r, nil
 }

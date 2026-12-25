@@ -213,19 +213,6 @@ it("runs all tests again with the runtime's environment", async () => {
   expect(write).toHaveBeenCalledWith("checkouts/vacancy:retest", {});
 });
 
-it("sends a change request on the report", async () => {
-  const write = vi.fn(async () => ({}));
-  render(<Dashboard write={write} />);
-  fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
-  await screen.findByText(/Work report · v2/);
-  fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Request changes" }));
-  fireEvent.change(await screen.findByLabelText("What should change"), { target: { value: "Add a test for full classes" } });
-  fireEvent.click(screen.getByRole("button", { name: "Send request" }));
-  expect(write).toHaveBeenCalledWith("reports/vacancy/changeRequests", { body: "Add a test for full classes" });
-  await waitFor(() => expect(screen.queryByLabelText("What should change")).toBeNull());
-});
-
 it("asks Redpact to resolve merge conflicts", async () => {
   const write = vi.fn(async () => ({ state: "queued", how: "merge" }));
   const read = Dashboard.args.read!;

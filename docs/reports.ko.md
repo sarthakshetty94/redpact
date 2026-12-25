@@ -5,7 +5,8 @@ description: 에이전트가 작업 보고서를 제출하고, 사람이 Git 그
 
 worktree마다 작업 보고서가 하나씩 있습니다. 보고서는 에이전트가 쓴 작업
 요약에 Redpact가 아는 사실, 곧 커밋과 바뀐 파일, 마지막 실행의 판정을 더한
-것입니다. 사람은 보고서를 읽고 수정을 요청하거나 Redpact에 머지를 요청합니다.
+것입니다. 사람은 보고서를 읽고 Redpact에 머지를 요청하거나, 에이전트에게
+고칠 점을 말합니다.
 머지를 요청하는 것이 곧 결정이며, 별도의 승인 단계는 없습니다.
 
 ## 에이전트가 보고서를 제출합니다
@@ -71,7 +72,7 @@ redpact result --summary "Stop the login redirect loop for expired sessions."
 
 ### 작업에 대해 묻기
 
-"Ask about this report"를 누르면 보고서 옆에 채팅이 열립니다. Redpact가
+**Merge** 옆의 **Agent**를 누르면 보고서 옆에 채팅이 열립니다. Redpact가
 로그인한 `claude` CLI로 띄운 에이전트가 worktree를 읽고 질문에 답합니다. 이
 에이전트는 아무것도 바꾸지 않습니다.
 
@@ -83,12 +84,10 @@ redpact result --summary "Stop the login redirect loop for expired sessions."
 
 ### 수정 요청
 
-브랜치 이름 옆 ⋯ 메뉴의 **Request changes…**를 누르면 변경 요청을 쓸 수
-있습니다. 막힌 작업이면 메뉴에 실패한 케이스를 미리 고른 **Request a fix…**와
-**Rerun tests**가 있습니다. 에이전트는 `redpact status`로 요청을 읽고, 고친
-뒤 `redpact test --full`을 다시 실행하고, 새 요약을 제출합니다. 사람은 그
-요약을 다시 검토합니다. Redpact가 에이전트를 깨우지는 않으므로, 에이전트
-세션이 끝났다면 확인하라고 직접 알려 주세요.
+채팅의 에이전트는 파일을 고치지 못하고, 채팅에 쓴 내용은 다른 에이전트에게
+전달되지 않습니다. 고칠 점이 있으면 작업한 에이전트의 세션에서 직접 말해
+주세요. 에이전트는 고친 뒤 `redpact test --full`을 다시 실행하고 새 요약을
+제출합니다. 사람은 그 요약을 다시 검토합니다.
 
 ## 머지를 요청합니다
 

@@ -557,7 +557,6 @@ it("shows a single verdict and keeps the primary report actions together", async
   render(<Dashboard />);
   await screen.findByText(/Work report · v2/);
   expect(screen.getAllByText("Ready")).toHaveLength(1);
-  expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Ask about this report" })).toBeNull();
   expect(screen.getByRole("button", { name: "Agent" })).toBeDefined();
 });
@@ -843,7 +842,7 @@ it("keeps partial worktree warnings out of both the overview and graph", async (
   expect(screen.queryByText(/Some worktrees/)).toBeNull();
 });
 
-it("does not send a change request against the latest version while an earlier version is selected", async () => {
+it("does not take a message about the latest version while an earlier version is selected", async () => {
   render(<Dashboard />);
   await screen.findByText(/Work report · v2/);
   fireEvent.click(screen.getByRole("button", { name: "Agent" }));

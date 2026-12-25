@@ -20,19 +20,10 @@ var (
 const ByRedpact = "redpact"
 
 // Holds reports whether d is still what the person asked for: the report's
-// current version, on the commit the worktree holds now, with no change
-// request of theirs open. A change request the merge manager added does not
-// end it, so it holds beside one.
+// current version, on the commit the worktree holds now. A change request the
+// merge manager added does not end it.
 func Holds(r Report, d evidence.Delivery, now evidence.SourceState) bool {
-	if d.Version != r.Version || d.Head == "" || d.Head != Committed(now).Commit {
-		return false
-	}
-	return !personAsked(r)
-}
-
-// personAsked reports whether a change request of a person's is open.
-func personAsked(r Report) bool {
-	return slices.ContainsFunc(r.ChangeRequests, func(c ChangeRequest) bool { return c.Open && c.By != ByRedpact })
+	return d.Version == r.Version && d.Head != "" && d.Head == Committed(now).Commit
 }
 
 // landedStill reports whether a merged delivery, or an open pull request,
@@ -48,9 +39,9 @@ func landedStill(r Report, d evidence.Delivery, now evidence.SourceState) bool {
 
 // unreported reports whether r is work nobody submitted a summary for, such
 // as a branch made without Redpact, that a person may still deliver: its
-// commit can be read and no change they asked for is open.
+// commit can be read.
 func unreported(r Report, now evidence.SourceState) bool {
-	return r.Summary == nil && now.Commit != "" && !personAsked(r)
+	return r.Summary == nil && now.Commit != ""
 }
 
 // Standing returns the delivery that still decides the report's state, or
@@ -124,8 +115,8 @@ func SetDelivery(r Report, d evidence.Delivery, at time.Time) Report {
 }
 
 // Conflicted stores a delivery that stopped on a conflict and asks, in a
-// change request, for the base to be merged in. Unlike a person's request
-// it does not end the delivery: the conflict stands for its code only.
+// change request, for the base to be merged in. The request does not end the
+// delivery: the conflict stands for its code only.
 func Conflicted(r Report, d evidence.Delivery, body string, at time.Time) Report {
 	r = SetDelivery(r, d, at)
 	next := 1

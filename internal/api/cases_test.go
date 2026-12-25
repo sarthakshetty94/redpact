@@ -1,12 +1,9 @@
 package api
 
 import (
-	"fmt"
-	"reflect"
 	"testing"
 
 	"github.com/wo658/redpact/internal/evidence"
-	"github.com/wo658/redpact/internal/report"
 )
 
 // casesRun has a failed unit test with two cases, the second without lines
@@ -63,51 +60,5 @@ func TestLogRangesOfAnUnknownTest(t *testing.T) {
 	s.runs.run = &run
 	if resp := s.do(t, "GET", "/api/v1/runs/r1/logs/lint?case=0", "", nil); resp.StatusCode != 404 {
 		t.Fatalf("status = %d, want 404", resp.StatusCode)
-	}
-}
-
-func TestChangeRequestFromFailures(t *testing.T) {
-	chosen := report.FailureRequest("main", []report.Failure{
-		{Test: "unit", Case: casesRun.Tests[0].Cases[0], Log: "[redpact] failed case 1 of 2: p > TestA\n    want 2\n"},
-		{Test: "unit", Case: casesRun.Tests[0].Cases[1]},
-	})
-	path := "/api/v1/reports/" + reportID + "/changeRequests"
-	tests := []struct {
-		name     string
-		path     string
-		body     string
-		want     int
-		wantCall string
-	}{
-		{name: "a note and chosen failures", path: path, body: `{"body": "rename it", "failures": {"run": "r1", "test": "unit", "cases": [0, 1, 0]}}`,
-			want: 200, wantCall: fmt.Sprintf("request %s %q", reportID, "rename it\n\n"+chosen)},
-		{name: "failures alone", path: path, body: `{"failures": {"run": "r1", "test": "unit", "cases": [0, 1]}}`,
-			want: 200, wantCall: fmt.Sprintf("request %s %q", reportID, chosen)},
-		{name: "no cases", path: path, body: `{"failures": {"run": "r1", "test": "unit", "cases": []}}`, want: 400},
-		{name: "an unknown case", path: path, body: `{"failures": {"run": "r1", "test": "unit", "cases": [5]}}`, want: 400},
-		{name: "a negative case", path: path, body: `{"failures": {"run": "r1", "test": "unit", "cases": [-1]}}`, want: 400},
-		{name: "an unknown test", path: path, body: `{"failures": {"run": "r1", "test": "lint", "cases": [0]}}`, want: 400},
-		{name: "an unknown run", path: path, body: `{"failures": {"run": "r9", "test": "unit", "cases": [0]}}`, want: 404},
-		{name: "another checkout's run", path: "/api/v1/reports/bbbbbbbbbbbb/changeRequests", body: `{"failures": {"run": "r1", "test": "unit", "cases": [0]}}`, want: 400},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := newServer(t, nil)
-			run := casesRun
-			s.runs.run = &run
-			s.runs.log = []byte(casesLog)
-			resp := s.do(t, "POST", tt.path, tt.body, nil)
-			body := readBody(t, resp)
-			if resp.StatusCode != tt.want {
-				t.Fatalf("status = %d (%s), want %d", resp.StatusCode, body, tt.want)
-			}
-			var wantCalls []string
-			if tt.wantCall != "" {
-				wantCalls = []string{tt.wantCall}
-			}
-			if !reflect.DeepEqual(s.reports.calls, wantCalls) {
-				t.Fatalf("calls = %q, want %q", s.reports.calls, wantCalls)
-			}
-		})
 	}
 }

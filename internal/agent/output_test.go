@@ -33,7 +33,6 @@ func TestItems(t *testing.T) {
 			},
 		},
 		{name: "thinking in progress", line: `{"type":"system","subtype":"thinking_tokens","estimated_tokens":4}`, want: []evidence.AgentItem{{Kind: evidence.ItemKindThinking}}},
-		{name: "handing in the structured reply", line: `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"1","name":"StructuredOutput","input":{"reply":"x"}}]}}`},
 		{name: "blank text", line: `{"type":"assistant","message":{"content":[{"type":"text","text":"  \n"}]}}`},
 		{name: "tool results", line: `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1","content":"package a","is_error":false}]}}`},
 		{name: "a result repeats the last text", line: `{"type":"result","subtype":"success","is_error":false,"result":"The test expects 10."}`},
@@ -52,18 +51,10 @@ func TestItems(t *testing.T) {
 	}
 }
 
-func TestStructuredReviewReply(t *testing.T) {
-	line := []byte(`{"type":"result","subtype":"success","structured_output":{"reply":"The last run failed.","requestChanges":false}}`)
-	got := Items(line)
-	if len(got) != 1 || got[0].Text != "The last run failed." {
-		t.Fatalf("review reply = %+v", got)
-	}
-}
-
 func TestOutputKeepsOneThinkingItemInARow(t *testing.T) {
 	const thinking = `{"type":"system","subtype":"thinking_tokens","estimated_tokens":4}` + "\n"
 	const read = `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"a.go"}}]}}` + "\n"
-	got := Output(evidence.AgentRecord{Role: evidence.RoleAsk}, []byte(thinking+thinking+read+thinking+thinking))
+	got := Output([]byte(thinking + thinking + read + thinking + thinking))
 	want := []evidence.AgentItem{
 		{Kind: evidence.ItemKindThinking},
 		{Kind: evidence.ItemKindTool, Tool: "Read", Text: "a.go"},

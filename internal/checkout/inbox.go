@@ -64,8 +64,9 @@ const (
 	// KindNoReport: the tests pass but the agent has not submitted a report.
 	KindNoReport  Kind = "no_report"
 	KindNotTested Kind = "not_tested"
-	// KindChangesRequested: a person asked for changes the agent has not
-	// answered with a new summary; Count is how many.
+	// KindChangesRequested: a merge did not land and Redpact asked for
+	// changes the agent has not answered with a new summary; Count is how
+	// many.
 	KindChangesRequested Kind = "changes_requested"
 	// KindAgentActive: an agent is at work in the checkout; Detail is the
 	// agent state, editing or working.

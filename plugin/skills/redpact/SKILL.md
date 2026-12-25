@@ -1,6 +1,6 @@
 ---
 name: redpact
-description: Redpact is a local app that runs a repository's own tests for coding-agent worktrees, compares failures with the base branch and gives people a work report to merge from. This skill drives its redpact command to run tests and read the verdict, write the work report, answer change requests and set a repository up. It needs the Redpact app on this computer (macOS or Linux). Use it in a repository whose team set Redpact up, which .redpact/settings.json shows, when running its tests, linters or builds, starting a worktree or branch for a task, checking whether a change is ready to merge, writing or updating a work report, or following up a merge or pull request Redpact made that failed. Elsewhere use it only when the user mentions Redpact or asks to set it up.
+description: Redpact is a local app that runs a repository's own tests for coding-agent worktrees, compares failures with the base branch and gives people a work report to merge from. This skill drives its redpact command to run tests and read the verdict, write the work report and set a repository up. It needs the Redpact app on this computer (macOS or Linux). Use it in a repository whose team set Redpact up, which .redpact/settings.json shows, when running its tests, linters or builds, starting a worktree or branch for a task, checking whether a change is ready to merge, writing or updating a work report, or following up a merge or pull request Redpact made that failed. Elsewhere use it only when the user mentions Redpact or asks to set it up.
 compatibility: Needs macOS or Linux and the Redpact app with contract 2 (redpact context prints it).
 ---
 
@@ -61,8 +61,8 @@ Then, before any other `redpact` command, ask the user in two cases:
 ## Workflow
 
 1. `redpact status`: check that this folder is a set-up worktree. Its
-   `report.changeRequests` lists changes a person asked for that you have
-   not answered yet.
+   `report.changeRequests` lists what Redpact asked of the branch after a
+   merge that did not land, until a new summary answers it.
 2. `redpact test` while you work: it runs only the tests your changes touch,
    so it is quick. `redpact test unit api` runs only the named tests.
 3. Read the JSON on stdout. Fix the failures that are yours and run
@@ -74,8 +74,8 @@ Then, before any other `redpact` command, ask the user in two cases:
 5. Commit the tested changes as they are, write the work report and submit
    it with `redpact result --summary-file <file>`
    ([references/report.md](references/report.md)).
-6. The report now waits in `review` for a person. Stop there: they merge it
-   or ask for changes. To answer changes, go back to step 2 and submit a new
+6. The report now waits in `review` for a person. Stop there: they merge it,
+   or tell you here what to change. Then go back to step 2 and submit a new
    summary after a new full run.
 
 Command output and progress go to stderr; stdout holds only the JSON.

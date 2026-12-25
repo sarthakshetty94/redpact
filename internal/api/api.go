@@ -253,7 +253,6 @@ func New(cfg Config, port int) http.Handler {
 	api.HandleFunc("GET /api/v1/runs/{id}/testOutput", h.runAnswer)
 	api.HandleFunc("GET /api/v1/runs/{id}/logs/{test}", h.getLog)
 	api.HandleFunc("GET /api/v1/reports/{id}", h.getReport)
-	api.HandleFunc("POST /api/v1/reports/{id}/changeRequests", h.requestChanges)
 
 	api.HandleFunc("GET /api/v1/projects", h.listProjects)
 	api.HandleFunc("GET /api/v1/projects/{project}/stack", h.projectStack)

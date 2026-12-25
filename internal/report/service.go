@@ -19,7 +19,7 @@ var (
 	ErrNotTested = errors.New("this worktree has no run yet")
 	// ErrNoWorktree: the folder is not inside a git worktree.
 	ErrNoWorktree = errors.New("not inside a git worktree")
-	// ErrInvalid: a summary or a change request without text.
+	// ErrInvalid: a summary without text or in an unknown format.
 	ErrInvalid = errors.New("invalid request")
 )
 
@@ -138,40 +138,6 @@ func (s *Service) Submit(ctx context.Context, dir, text string, format Format) (
 		next.RepoID, next.ProjectID = c.RepoID, c.ProjectID
 		return next, nil
 	})
-}
-
-// RequestChanges adds a person's change request.
-func (s *Service) RequestChanges(ctx context.Context, id, body string) (View, error) {
-	c, err := s.checkout(id)
-	if err != nil {
-		return View{}, err
-	}
-	return s.change(ctx, c, false, func(r Report, _ evidence.SourceState, at time.Time) (Report, error) {
-		return RequestChanges(r, body, at)
-	})
-}
-
-// RequestFromChat checks the reviewed version under the same lock as the write.
-// A delayed answer must never reopen a delivered report or affect a new version.
-func (s *Service) RequestFromChat(ctx context.Context, id string, version int, message string) error {
-	c, err := s.checkout(id)
-	if err != nil {
-		return err
-	}
-	_, err = s.change(ctx, c, true, func(r Report, now evidence.SourceState, at time.Time) (Report, error) {
-		if ctx.Err() != nil {
-			return r, ctx.Err()
-		}
-		state := StateOf(r, now)
-		if state != evidence.ReportStateReview && state != evidence.ReportStateDraft {
-			return r, ErrInvalid
-		}
-		if r.Version != version || r.Summary == nil || !sameCommitted(r.Summary.Source, now) {
-			return r, ErrInvalid
-		}
-		return RequestChanges(r, message, at)
-	})
-	return err
 }
 
 // Ref is a checkout's report in short, for checkouts and work items: nil

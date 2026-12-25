@@ -29,7 +29,7 @@ func (r RuntimeStatus) Status(ctx context.Context, dir string) (api.StatusAnswer
 }
 
 // status tells an agent whether the worktree is ready for `redpact test`
-// and what a person asked of its report, as the runtime answers.
+// and what stands on its report, as the runtime answers.
 func status(ctx context.Context, args []string, env Env) int {
 	if len(args) > 0 {
 		return argumentError(env.Stderr, "redpact status", "unexpected argument", args[0])

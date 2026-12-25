@@ -19,9 +19,9 @@ services by name and maps each container TCP port to its host address, and
 next run that uses them starts them again.
 
 Once the worktree has a work report, status adds `report`: `state`,
-`version` and `changeRequests`, the changes asked for that you have not
-answered yet, and `delivery` while the work is being merged or after that
-ended (see Work report below).
+`version` and `changeRequests`, what Redpact asked of the branch after a
+merge that did not land and no new summary has answered yet, and
+`delivery` while the work is being merged or after that ended (see Work report below).
 
 ## `redpact test` output
 
@@ -129,7 +129,7 @@ What each delivery means (`none` until a person asks for one):
   `uncommitted`, `base_not_merged`). Any change goes through a new full
   run and a new summary, which a person reviews again. After
   `target_moved`, `target_dirty` or `canceled` the code is not the cause.
-  After `stale` the code, the summary or the change requests moved on
+  After `stale` the code or the summary moved on
   while the merge waited. After `remote_diverged`, `push_failed`,
   `gh_failed`, `pr_closed` or `internal` the remote or Redpact failed;
   what happens to the branch is the user's call.

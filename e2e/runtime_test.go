@@ -123,11 +123,6 @@ func reportFlow(t *testing.T, info api.Info, env []string, dir, checkoutID strin
 			Verdict *struct{ State string }
 			RunID   string
 		}
-		ChangeRequests []struct {
-			ID   int
-			Body string
-			Open bool
-		}
 		ReportSettings *struct{ Format string }
 		Link           string
 		Error          struct{ Code string }
@@ -206,12 +201,7 @@ func reportFlow(t *testing.T, info api.Info, env []string, dir, checkoutID strin
 	if after := result(0); after.State != "review" || !after.Summary.Stale {
 		t.Fatalf("after a commit: %+v, want review with a stale summary", after)
 	}
-	var got view
-	if status := call(t, info, "POST", "/api/v1/reports/"+checkoutID+"/changeRequests", `{"body": "Explain the env test."}`, &got); status != 200 || got.State != "draft" || len(got.ChangeRequests) != 1 || !got.ChangeRequests[0].Open {
-		t.Fatalf("change request: status %d, %+v", status, got)
-	}
-
-	// The agent finds the request in status, which asks the runtime.
+	// The agent reads the report in status, which asks the runtime.
 	r := redpact(t, dir, env, "status")
 	if r.code != 0 {
 		t.Fatalf("status: exit code %d\n%s", r.code, r.stdout)
@@ -226,11 +216,10 @@ func reportFlow(t *testing.T, info api.Info, env []string, dir, checkoutID strin
 	if err := json.Unmarshal([]byte(r.stdout), &status); err != nil {
 		t.Fatal(err)
 	}
-	if status.Report == nil || status.Report.State != "draft" || status.Report.Version != 1 || len(status.Report.ChangeRequests) != 1 || status.Report.ChangeRequests[0] != "Explain the env test." {
+	if status.Report == nil || status.Report.State != "review" || status.Report.Version != 1 || status.Report.ChangeRequests == nil || len(status.Report.ChangeRequests) != 0 {
 		t.Fatalf("status report = %+v", status.Report)
 	}
-	// A new summary closes it.
-	if again := result(0, "--summary", "<p>Explained.</p>"); again.State != "review" || again.Version != 2 || again.ChangeRequests[0].Open {
+	if again := result(0, "--summary", "<p>Explained.</p>"); again.State != "review" || again.Version != 2 || again.Summary.Stale {
 		t.Fatalf("after the second summary: %+v", again)
 	}
 

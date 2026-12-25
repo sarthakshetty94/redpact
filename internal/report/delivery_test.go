@@ -19,8 +19,8 @@ func delivered(r Report, state evidence.DeliveryState, reason evidence.DeliveryR
 	return r
 }
 
-func withRequest(r Report, by string) Report {
-	r.ChangeRequests = []ChangeRequest{{ID: 1, Body: "merge main in", Open: true, By: by, Version: 1}}
+func withRequest(r Report) Report {
+	r.ChangeRequests = []ChangeRequest{{ID: 1, Body: "merge main in", Open: true, By: ByRedpact, Version: 1}}
 	return r
 }
 
@@ -52,10 +52,9 @@ func TestStateOfWithADelivery(t *testing.T) {
 		{name: "failed, with edits not committed", r: delivered(reviewed(), evidence.DeliveryStateFailed, evidence.DeliveryReasonUncommitted), now: editedA, want: evidence.ReportStateMergeFailed},
 		{name: "failed, then other code", r: delivered(reviewed(), evidence.DeliveryStateFailed, evidence.DeliveryReasonTestsFailed), now: codeB, want: evidence.ReportStateReview},
 		{name: "failed, then a new summary", r: newer(delivered(reviewed(), evidence.DeliveryStateFailed, evidence.DeliveryReasonTestsFailed)), now: codeA, want: evidence.ReportStateReview},
-		{name: "failed, then a person asked for changes", r: withRequest(delivered(reviewed(), evidence.DeliveryStateFailed, evidence.DeliveryReasonTestsFailed), ""), now: codeA, want: evidence.ReportStateDraft},
 		{name: "failed, the worktree cannot be read", r: delivered(reviewed(), evidence.DeliveryStateFailed, evidence.DeliveryReasonCanceled), now: evidence.SourceState{}, want: evidence.ReportStateReview},
-		{name: "conflict with its change request", r: withRequest(delivered(reviewed(), evidence.DeliveryStateConflict, evidence.DeliveryReasonConflict), ByRedpact), now: codeA, want: evidence.ReportStateMergeFailed},
-		{name: "conflict, then the agent merged the base in", r: withRequest(delivered(reviewed(), evidence.DeliveryStateConflict, evidence.DeliveryReasonConflict), ByRedpact), now: codeB, want: evidence.ReportStateDraft},
+		{name: "conflict with its change request", r: withRequest(delivered(reviewed(), evidence.DeliveryStateConflict, evidence.DeliveryReasonConflict)), now: codeA, want: evidence.ReportStateMergeFailed},
+		{name: "conflict, then the agent merged the base in", r: withRequest(delivered(reviewed(), evidence.DeliveryStateConflict, evidence.DeliveryReasonConflict)), now: codeB, want: evidence.ReportStateDraft},
 		{name: "conflict, then a new summary on new code", r: newer(delivered(reviewed(), evidence.DeliveryStateConflict, evidence.DeliveryReasonConflict)), now: codeB, want: evidence.ReportStateReview},
 		{name: "pushing", r: delivered(reviewed(), evidence.DeliveryStatePushing, ""), now: codeA, want: evidence.ReportStateMerging},
 		{name: "pull request open", r: delivered(reviewed(), evidence.DeliveryStatePROpen, ""), now: codeA, want: evidence.ReportStatePROpen},
@@ -78,9 +77,8 @@ func TestStanding(t *testing.T) {
 		t.Fatalf("Standing on its code = %+v, want the failed delivery with a list of conflicts", got)
 	}
 	for name, got := range map[string]evidence.Delivery{
-		"other code":         Standing(failed, codeB),
-		"a person's request": Standing(withRequest(failed, ""), codeA),
-		"no delivery":        Standing(reviewed(), codeA),
+		"other code":  Standing(failed, codeB),
+		"no delivery": Standing(reviewed(), codeA),
 	} {
 		if !reflect.DeepEqual(got, evidence.NoDelivery()) {
 			t.Errorf("Standing with %s = %+v, want none", name, got)
@@ -99,10 +97,9 @@ func TestHolds(t *testing.T) {
 	}{
 		{name: "its version on its commit", r: reviewed(), d: d, now: codeA, want: true},
 		{name: "edits not committed", r: reviewed(), d: d, now: editedA, want: true},
-		{name: "beside the merge manager's request", r: withRequest(reviewed(), ByRedpact), d: d, now: codeA, want: true},
+		{name: "beside the merge manager's request", r: withRequest(reviewed()), d: d, now: codeA, want: true},
 		{name: "a new commit", r: reviewed(), d: d, now: codeB},
 		{name: "a newer version", r: Report{Version: 2, Summary: reviewed().Summary}, d: d, now: codeA},
-		{name: "a person asked for changes", r: withRequest(reviewed(), ""), d: d, now: codeA},
 		{name: "the worktree cannot be read", r: reviewed(), d: d, now: evidence.SourceState{}},
 		{name: "no head on record", r: reviewed(), d: evidence.Delivery{Version: 1}, now: evidence.SourceState{}},
 	}
@@ -134,8 +131,7 @@ func TestRequestDelivery(t *testing.T) {
 		{name: "no summary", r: Report{}, version: 0, now: codeA},
 		{name: "no summary, but the person names a version", r: Report{}, version: 1, now: codeA, wantErr: ErrVersionMismatch},
 		{name: "no summary, the worktree cannot be read", r: Report{}, version: 0, now: evidence.SourceState{}, wantErr: ErrNotReviewable},
-		{name: "no summary, a person asked for changes", r: withRequest(Report{}, ""), version: 0, now: codeA, wantErr: ErrNotReviewable},
-		{name: "no summary, a conflict answered with new commits", r: withRequest(withoutReport(evidence.DeliveryStateConflict), ByRedpact), version: 0, now: codeB},
+		{name: "no summary, a conflict answered with new commits", r: withRequest(withoutReport(evidence.DeliveryStateConflict)), version: 0, now: codeB},
 		{name: "no summary, already merged", r: withoutReport(evidence.DeliveryStateMerged), version: 0, now: codeA, wantErr: ErrNotReviewable},
 		{name: "no summary, new commits after the merge", r: withoutReport(evidence.DeliveryStateMerged), version: 0, now: codeB},
 		{name: "no summary, pull request open", r: withoutReport(evidence.DeliveryStatePROpen), version: 0, now: codeA, wantErr: ErrNotReviewable},
@@ -143,7 +139,6 @@ func TestRequestDelivery(t *testing.T) {
 		{name: "no summary, new commits since the person looked", r: Report{}, version: 0, head: codeA.Commit, now: codeB, wantErr: ErrVersionMismatch},
 		{name: "no summary, the person names no commit", r: Report{}, version: 0, head: "none", now: codeA, wantErr: ErrVersionMismatch},
 		{name: "in review, on another commit than the one named", r: reviewed(), version: 1, head: codeA.Commit, now: codeB, wantErr: ErrVersionMismatch},
-		{name: "a person asked for changes", r: withRequest(reviewed(), ""), version: 1, now: codeA, wantErr: ErrNotReviewable},
 		{name: "queued", r: delivered(reviewed(), evidence.DeliveryStateQueued, ""), version: 1, now: codeA, wantErr: ErrDelivering},
 		{name: "resolving", r: delivered(reviewed(), evidence.DeliveryStateResolving, ""), version: 1, now: codeA, wantErr: ErrDelivering},
 		{name: "merged", r: delivered(reviewed(), evidence.DeliveryStateMerged, ""), version: 1, now: codeA, wantErr: ErrNotReviewable},

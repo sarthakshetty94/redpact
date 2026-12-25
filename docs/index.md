@@ -47,7 +47,7 @@ flowchart LR
    on.
 3. The agent submits a work report with `redpact result`.
 4. You read the report in the dashboard, next to the branch's tests and
-   changes, and either ask for changes or ask Redpact to merge it.
+   changes, and ask Redpact to merge it or tell the agent what to change.
 
 Asking Redpact to merge is the decision: there is no separate approval step.
 Only Redpact writes to Git on the agents' behalf, and the agents it starts

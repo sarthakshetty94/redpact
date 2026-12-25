@@ -4,7 +4,7 @@ import type { TestListed } from "@/api/generated/config";
 
 export type Command = Pick<TestListed, "name" | "command" | "dir" | "uses"> & Partial<Pick<TestListed, "timeout">>;
 
-export function Row({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
+function Row({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
       <div>

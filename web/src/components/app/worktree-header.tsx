@@ -11,7 +11,7 @@ import {
   MessageSquareDiff,
   Trash2,
 } from "lucide-react";
-import { VerdictBadge } from "@/components/work/worktree-list";
+import { VerdictBadge } from "@/components/work/verdict-badge";
 import { Button } from "@/components/ui/button";
 import { MenuToggle } from "./app-sidebar";
 import { BranchTooltip } from "./branch-tooltip";

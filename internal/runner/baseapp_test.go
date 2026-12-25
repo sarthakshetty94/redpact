@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/wo658/redpact/internal/checkout"
+	"github.com/wo658/redpact/internal/config"
 	"github.com/wo658/redpact/internal/docker"
 	"github.com/wo658/redpact/internal/evidence"
 )
@@ -81,6 +82,8 @@ type fakeBaseEngine struct {
 	stuck map[string]bool
 	// addr is the engine that answers, and host where its ports are reached.
 	addr, host string
+	// onBuild, when set, runs while the app is being built.
+	onBuild func(ctx context.Context)
 }
 
 var errEngineDown = errors.New("cannot connect to the Docker daemon")
@@ -139,7 +142,13 @@ func (e *fakeBaseEngine) StartIdle(_ context.Context, spec docker.IdleSpec) (str
 	return id, nil
 }
 
-func (e *fakeBaseEngine) ExecShell(_ context.Context, id, dir string, env []string, line string, out io.Writer) (int, error) {
+func (e *fakeBaseEngine) ExecShell(ctx context.Context, id, dir string, env []string, line string, out io.Writer) (int, error) {
+	if line == "npm ci" && e.onBuild != nil {
+		e.onBuild(ctx)
+		if ctx.Err() != nil {
+			return -1, ctx.Err()
+		}
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	switch {
@@ -202,6 +211,37 @@ func (e *fakeBaseEngine) Remove(_ context.Context, id string) error {
 	return nil
 }
 
+func (e *fakeBaseEngine) StartContainer(_ context.Context, id string) error {
+	return e.setState(id, "running")
+}
+
+func (e *fakeBaseEngine) StopContainer(_ context.Context, id string) error {
+	return e.setState(id, "exited")
+}
+
+func (e *fakeBaseEngine) setState(id, state string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	c, ok := e.containers[id]
+	if !ok {
+		return errors.New("no such container")
+	}
+	c.State = state
+	e.containers[id] = c
+	return nil
+}
+
+// states maps every container to its state.
+func (e *fakeBaseEngine) states() map[string]string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := map[string]string{}
+	for id, c := range e.containers {
+		out[id] = c.State
+	}
+	return out
+}
+
 func (e *fakeBaseEngine) running() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -212,21 +252,36 @@ type fakeBaseDeps struct {
 	deps     AppDeps
 	requests []ServiceRequest
 	stopped  int
-	// engine gets a container per request, as Services would start one.
+	// engine gets a container per request, as Services would start one; a
+	// session's is used again.
 	engine *fakeBaseEngine
+	// onStart, when set, runs while the services start.
+	onStart func(ctx context.Context)
 }
 
 func (d *fakeBaseDeps) AppDeps(context.Context, string) (AppDeps, error) { return d.deps, nil }
 
-func (d *fakeBaseDeps) Start(_ context.Context, req ServiceRequest) (Started, func(), error) {
+func (d *fakeBaseDeps) Start(ctx context.Context, req ServiceRequest) (Started, func(), error) {
 	d.requests = append(d.requests, req)
 	d.engine.mu.Lock()
 	id := fmt.Sprintf("db%d", len(d.requests))
 	labels := map[string]string{}
 	maps.Copy(labels, req.Labels)
 	labels[docker.LabelHome] = "h1"
+	if req.Keep {
+		labels[docker.LabelKind], labels[docker.LabelService], labels[docker.LabelKeep] = docker.KindService, "db", string(config.KeepSession)
+		labels[docker.LabelCheckout] = evidence.CheckoutID(req.Root)
+		for kept, c := range d.engine.containers {
+			if maps.Equal(c.Labels, labels) {
+				id = kept
+			}
+		}
+	}
 	d.engine.containers[id] = docker.Container{ID: id, Labels: labels, State: "running"}
 	d.engine.mu.Unlock()
+	if d.onStart != nil {
+		d.onStart(ctx)
+	}
 	return Started{Env: map[string]string{"DB_URL": "mysql://redpact-db:3306/app"}}, func() { d.stopped++ }, nil
 }
 

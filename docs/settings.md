@@ -93,6 +93,8 @@ worktree's Overview: they start with their data, and the page shows their new
 addresses, since the host ports can change. Click an address to open it: a
 web service in the browser, and a MySQL, PostgreSQL, Redis or MongoDB port in
 the client your computer has for it.
+Where the repository declares an app, they start with [the worktree
+app](#the-worktree-app) instead.
 `keep: "run"` removes them when each run ends. `redpact release` removes a
 worktree's containers and volume early.
 
@@ -129,10 +131,15 @@ its app from a worktree's own files, to try a change before it is merged.
 Press **Start** under **App** on the worktree's Overview. Redpact copies the
 files as they are, committed or not, into a container of the `workspace`
 image, builds and starts the app there and links to it. **Restart** takes the
-files as they are by then. The app shares the services the worktree's tests
-keep, with their data, so a full test run, which starts those services afresh,
-needs a **Restart** of the app after it. It stops an hour after it was started or the
-worktree last ran its tests, and goes with the worktree's other containers.
+files as they are by then.
+
+The app shares the services the worktree's tests keep, with their data, and
+lives as they do. **Start** brings up the services it uses too, and **Stop**
+stops the worktree's services with it and keeps their data; services a test
+run is using stay up. A run that removes or replaces the services, as every
+full run does, takes the app down with them, and it stays down until someone
+starts it again. Both stop an hour after the app was started or the worktree
+last ran its tests, and go with the worktree's other containers.
 
 ### The base branch app
 

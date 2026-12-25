@@ -209,14 +209,16 @@ func checkup(finder *docker.Finder) setup.DoctorService {
 	return setup.DoctorService{System: proc.System{}, Settings: testRunner("", nil, nil), Docker: finder, OS: runtime.GOOS}
 }
 
-// sessionServices lists and starts the services worktrees' sessions keep.
-func sessionServices(home string, services *runner.Services, engine *docker.Finder) runner.SessionServices {
+// sessionServices lists, starts and stops the services worktrees' sessions
+// keep; runs says which runs are queued or running.
+func sessionServices(home string, services *runner.Services, engine *docker.Finder, runs runner.Runs) runner.SessionServices {
 	return runner.SessionServices{
 		Engine:   docker.Docker{Engine: engine.Engine},
 		Home:     evidence.RepoID(home),
 		Services: services,
 		Uses:     store.New(home).Uses(),
 		TryLock:  store.New(home).TryLockSession,
+		Runs:     runs,
 	}
 }
 

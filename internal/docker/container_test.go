@@ -2,11 +2,13 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wo658/redpact/internal/config"
 )
@@ -178,5 +180,146 @@ func TestStartIdlePublishesPorts(t *testing.T) {
 				t.Fatalf("create = %q, want %q in it", created, tt.want)
 			}
 		})
+	}
+}
+
+// sessionEngine is a docker command that lists containers by their labels
+// and records what is removed and made.
+func sessionEngine(t *testing.T, containers map[string]map[string]string) (Docker, *[]string) {
+	t.Helper()
+	did := &[]string{}
+	return Docker{Run: func(_ context.Context, args ...string) ([]byte, []byte, error) {
+		switch args[0] {
+		case "ps":
+			var ids []string
+			for id, labels := range containers {
+				match := true
+				for _, arg := range args {
+					if k, v, ok := strings.Cut(strings.TrimPrefix(arg, "label="), "="); ok && strings.HasPrefix(k, "redpact.") && labels[k] != v {
+						match = false
+					}
+				}
+				if match {
+					ids = append(ids, id)
+				}
+			}
+			slices.Sort(ids)
+			return []byte(strings.Join(ids, "\n")), nil, nil
+		case "inspect":
+			if args[1] != "--type" {
+				return []byte("{}"), nil, nil
+			}
+			var out []map[string]any
+			for _, id := range args[3:] {
+				out = append(out, map[string]any{"Id": id, "State": map[string]string{"Status": "running"}, "Config": map[string]any{"Labels": containers[id]}})
+			}
+			data, err := json.Marshal(out)
+			return data, nil, err
+		case "rm":
+			id := args[len(args)-1]
+			delete(containers, id)
+			*did = append(*did, "rm "+id)
+		case "create":
+			*did = append(*did, "create")
+			return []byte("new"), nil, nil
+		}
+		return nil, nil, nil
+	}}, did
+}
+
+func kept(checkout, kind, service string) map[string]string {
+	return map[string]string{LabelHome: "h", LabelCheckout: checkout, LabelWorktree: "/wt", LabelKind: kind, LabelService: service, LabelKeep: "session", LabelSpec: "one"}
+}
+
+// An app never outlives the services it was started with, whoever removes
+// them.
+func TestSessionServicesTakeTheAppWithThem(t *testing.T) {
+	tests := []struct {
+		name string
+		do   func(d Docker) error
+		want []string
+	}{
+		{name: "removed", want: []string{"rm app", "rm db"}, do: func(d Docker) error {
+			return d.RemoveSessionServices(context.Background(), "h", "c", "db")
+		}},
+		{name: "replaced for a changed spec", want: []string{"rm app", "rm db", "create"}, do: func(d Docker) error {
+			spec := Spec{Image: "x", Labels: kept("c", KindService, "db")}
+			spec.Labels[LabelSpec] = "two"
+			_, err := d.Start(context.Background(), spec)
+			return err
+		}},
+		{name: "reused", do: func(d Docker) error {
+			_, err := d.Start(context.Background(), Spec{Image: "x", Labels: kept("c", KindService, "db")})
+			return err
+		}},
+		{name: "one more service", want: []string{"create"}, do: func(d Docker) error {
+			_, err := d.Start(context.Background(), Spec{Image: "x", Labels: kept("c", KindService, "redis")})
+			return err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, did := sessionEngine(t, map[string]map[string]string{
+				"app": kept("c", KindApp, ""), "db": kept("c", KindService, "db"), "ws": kept("c", KindWorkspace, ""),
+				"other": kept("c2", KindApp, ""),
+			})
+			if err := tt.do(d); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(*did, tt.want) {
+				t.Fatalf("docker did %v, want %v", *did, tt.want)
+			}
+		})
+	}
+}
+
+// An app whose container was made while the services went must go too.
+func TestRemoveSessionServicesLooksForTheAppAgain(t *testing.T) {
+	containers := map[string]map[string]string{"db": kept("c", KindService, "db")}
+	d, did := sessionEngine(t, containers)
+	run := d.Run
+	d.Run = func(ctx context.Context, args ...string) ([]byte, []byte, error) {
+		if args[0] == "rm" && args[len(args)-1] == "db" {
+			containers["app"] = kept("c", KindApp, "")
+		}
+		return run(ctx, args...)
+	}
+	if err := d.RemoveSessionServices(context.Background(), "h", "c", "db"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"rm db", "rm app"}; !slices.Equal(*did, want) {
+		t.Fatalf("docker did %v, want %v", *did, want)
+	}
+}
+
+// A stop of the app may be removing its container already, which docker
+// refuses to do twice; that must not fail a test run.
+func TestRemoveSessionServicesWhileTheAppIsBeingRemoved(t *testing.T) {
+	for _, stuck := range []bool{false, true} {
+		containers := map[string]map[string]string{"app": kept("c", KindApp, ""), "db": kept("c", KindService, "db")}
+		d, did := sessionEngine(t, containers)
+		run, tries := d.Run, 0
+		d.Run = func(ctx context.Context, args ...string) ([]byte, []byte, error) {
+			if args[0] == "rm" && args[len(args)-1] == "app" {
+				tries++
+				if !stuck {
+					delete(containers, "app")
+				}
+				return nil, []byte("removal of container app is already in progress"), errors.New("exit 1")
+			}
+			return run(ctx, args...)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		if !stuck {
+			ctx = context.Background()
+		}
+		err := d.RemoveSessionServices(ctx, "h", "c", "db")
+		cancel()
+		if stuck && (err == nil || !strings.Contains(err.Error(), "in progress") || len(*did) != 0) {
+			t.Errorf("an app that stays: %v, did %v; want the refusal and the services left", err, *did)
+		}
+		if !stuck && (err != nil || !slices.Equal(*did, []string{"rm db"}) || tries != 1) {
+			t.Errorf("an app that goes: %v, did %v after %d tries", err, *did, tries)
+		}
 	}
 }

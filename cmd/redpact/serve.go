@@ -271,6 +271,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 		Restart: s.Restart,
 	}
 	apps := baseApps(home, starter, p.engine, state.bus, stderr)
+	services := sessionServices(home, starter, p.engine, cleanup.Runs)
 	release := background{
 		cleanup:    cleanup,
 		asks:       asks,
@@ -305,14 +306,14 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 			Updates:      updates,
 			Releaser:     cleanup,
 			BaseApps:     apps,
-			WorktreeApps: &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses()},
+			WorktreeApps: &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses(), Services: services},
 			Web:          web.FS(),
 			Docker:       p.engine,
 			Reveal:       proc.Reveal,
 			Settings:     st,
 			LocalValues:  locals(home),
 			Explorer:     runner.Explorer{Store: st, Git: git.CLI{}, Clock: systemClock{}},
-			Services:     sessionServices(home, starter, p.engine),
+			Services:     services,
 			Worktrees:    testRunner("", nil, nil),
 		},
 		Questions:  asks,

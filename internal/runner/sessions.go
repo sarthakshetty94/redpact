@@ -15,15 +15,17 @@ import (
 	"github.com/wo658/redpact/internal/evidence"
 )
 
-// SessionEngine lists containers carrying every given label and starts
-// stopped ones; docker.Docker is one.
+// SessionEngine lists containers carrying every given label, and starts
+// and stops them; docker.Docker is one.
 type SessionEngine interface {
 	Containers(ctx context.Context, labels map[string]string) ([]docker.Container, error)
 	StartContainer(ctx context.Context, id string) error
+	StopContainer(ctx context.Context, id string) error
 }
 
-// SessionServices lists the services a checkout's session keeps, and
-// starts the stopped ones again. List needs Engine and Home.
+// SessionServices lists the services a checkout's session keeps, starts
+// the stopped ones again and stops them. List needs Engine and Home, and
+// Stop those with Runs and TryLock.
 type SessionServices struct {
 	Engine SessionEngine
 	// Home is the data folder's ID, the value of docker.LabelHome.
@@ -35,6 +37,9 @@ type SessionServices struct {
 	// TryLock takes the checkout's session lock, which a run and the
 	// sweeper hold while they use the session.
 	TryLock func(checkout string) (unlock func(), locked bool, err error)
+	// Runs says which runs are queued or running; Stop leaves their
+	// services alone.
+	Runs Runs
 }
 
 // KeptServices is the services a checkout's session keeps.
@@ -68,7 +73,7 @@ func (e *SessionError) Error() string { return e.Err.Error() }
 
 func (e *SessionError) Unwrap() error { return e.Err }
 
-// startLimit bounds a whole start, so an engine that hangs does not hold
+// startLimit bounds a whole start or stop, so an engine that hangs does not hold
 // the session lock for good.
 const startLimit = 3 * time.Minute
 
@@ -182,4 +187,47 @@ func (s SessionServices) Start(ctx context.Context, root string) (KeptServices, 
 		return KeptServices{}, &SessionError{Code: SessionNotReady, Err: err}
 	}
 	return s.session(items), nil
+}
+
+// Stop stops the running services of the worktree at root; their data stays
+// for the next start. While a run or the sweeper uses the session it does
+// nothing and is no error: they go with the session's idle time instead.
+func (s SessionServices) Stop(ctx context.Context, root string) error {
+	checkout := evidence.CheckoutID(root)
+	unlock, locked, err := s.TryLock(checkout)
+	if err != nil || !locked {
+		return err
+	}
+	defer unlock()
+	// Read under the lock: a run recorded later waits for the lock and then
+	// starts what it needs again.
+	held, err := activeRuns(s.Runs)
+	if err != nil {
+		return fmt.Errorf("list runs: %w", err)
+	}
+	if held.holds(checkout, root) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, startLimit)
+	defer cancel()
+	items, err := s.containers(ctx, root)
+	if err != nil {
+		return err
+	}
+	// Docker waits seconds for one that ignores the signal, so they stop
+	// together.
+	errs := make([]error, len(items))
+	var wg sync.WaitGroup
+	for i, c := range items {
+		if c.Stopped() {
+			continue
+		}
+		wg.Go(func() {
+			if err := s.Engine.StopContainer(ctx, c.ID); err != nil {
+				errs[i] = fmt.Errorf("%s: %w", c.Labels[docker.LabelService], err)
+			}
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }

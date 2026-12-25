@@ -63,3 +63,13 @@ it("fills every Settings tab of the demo from sample data", async () => {
   expect(await screen.findByText("For you")).toBeDefined();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("starts and stops the demo's app with its services", async () => {
+  const { read, write } = await appProps("mock");
+  const signal = new AbortController().signal;
+  const status = () => read!("checkouts/search/status", signal);
+  await write!("checkouts/search/app:stop", {});
+  expect(await status()).toEqual({ ok: true, stoppedServices: ["mysql", "redis"] });
+  await write!("checkouts/search/app:start", {});
+  expect(await status()).toMatchObject({ services: { mysql: { 3306: expect.any(String) }, redis: { 6379: expect.any(String) } } });
+});

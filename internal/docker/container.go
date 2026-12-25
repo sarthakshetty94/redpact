@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wo658/redpact/internal/config"
 )
@@ -128,7 +129,7 @@ func (d Docker) sessionService(ctx context.Context, s Spec) (Started, error) {
 			host, ports, err := d.ports(ctx, c.ID)
 			return Started{ID: c.ID, Name: name, Host: host, Ports: ports, Reused: true}, err
 		}
-		if err := d.Remove(ctx, c.ID); err != nil {
+		if err := d.RemoveSessionServices(ctx, labels[LabelHome], labels[LabelCheckout], c.ID); err != nil {
 			return Started{}, err
 		}
 	}
@@ -288,6 +289,56 @@ func (d Docker) Logs(ctx context.Context, id string, lines int) string {
 func (d Docker) Remove(ctx context.Context, id string) error {
 	_, err := d.run(ctx, "rm", "-f", "-v", id)
 	return err
+}
+
+// RemoveSessionServices removes services a checkout's session keeps, given
+// by ID, with their data. The checkout's app goes with them: a new service
+// takes the old one's name, so an app left running would reconnect to one
+// without its data.
+func (d Docker) RemoveSessionServices(ctx context.Context, home, checkout string, ids ...string) error {
+	if err := d.removeSessionApp(ctx, home, checkout); err != nil {
+		return fmt.Errorf("remove the app of the session: %w", err)
+	}
+	for _, id := range ids {
+		if err := d.Remove(ctx, id); err != nil {
+			return err
+		}
+	}
+	// An app being started may have made its container meanwhile. One made
+	// after this finds its services gone.
+	if err := d.removeSessionApp(ctx, home, checkout); err != nil {
+		return fmt.Errorf("remove the app of the session: %w", err)
+	}
+	return nil
+}
+
+// Removing the app races with a stop of it, and docker refuses to remove a
+// container twice at once, so a refusal counts only if the app stays.
+const (
+	appRemovals     = 20
+	appRemovalPause = 250 * time.Millisecond
+)
+
+func (d Docker) removeSessionApp(ctx context.Context, home, checkout string) error {
+	var failed error
+	for try := range appRemovals {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return failed
+			case <-time.After(appRemovalPause):
+			}
+		}
+		apps, err := d.Containers(ctx, map[string]string{LabelHome: home, LabelCheckout: checkout, LabelKind: KindApp, LabelKeep: "session"})
+		failed = err
+		for _, c := range apps {
+			failed = errors.Join(failed, d.Remove(ctx, c.ID))
+		}
+		if failed == nil {
+			return nil
+		}
+	}
+	return failed
 }
 
 func randomName() string {

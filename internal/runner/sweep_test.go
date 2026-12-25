@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,8 @@ type fakeEngine struct {
 	volumes    []docker.Volume
 	listErr    error
 	failRemove map[string]bool
+	failStop   map[string]bool
+	mu         sync.Mutex
 	lists      []map[string]string
 	removed    []string
 }
@@ -74,7 +77,12 @@ func (f *fakeEngine) Remove(_ context.Context, id string) error {
 }
 
 func (f *fakeEngine) StopContainer(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.removed = append(f.removed, "stop:"+id)
+	if f.failStop[id] {
+		return errors.New("engine said no")
+	}
 	return nil
 }
 
@@ -90,11 +98,12 @@ func (f *fakeEngine) RemoveVolume(_ context.Context, name string) error {
 type fakeRuns struct {
 	live   map[string]bool
 	active []Run
+	err    error
 }
 
 func (f fakeRuns) Live(run string) bool { return f.live[run] }
 
-func (f fakeRuns) Active() ([]Run, error) { return f.active, nil }
+func (f fakeRuns) Active() ([]Run, error) { return f.active, f.err }
 
 func live(ids ...string) fakeRuns {
 	f := fakeRuns{live: map[string]bool{}}

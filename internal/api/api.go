@@ -55,9 +55,11 @@ type Runs interface {
 	Log(id, test string) ([]byte, error)
 }
 
-// Checkouts reads known checkouts.
+// Checkouts reads known checkouts. List reads the git of each; Known answers
+// from memory.
 type Checkouts interface {
 	List() []evidence.Checkout
+	Known() []evidence.Checkout
 	Get(id string) (evidence.Checkout, bool)
 	// Locate finds a checkout's path without reading the code it holds.
 	Locate(id string) (evidence.Checkout, bool)

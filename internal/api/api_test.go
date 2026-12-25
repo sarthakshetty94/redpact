@@ -598,6 +598,8 @@ func (f fakeCheckouts) List() []evidence.Checkout {
 	return out
 }
 
+func (f fakeCheckouts) Known() []evidence.Checkout { return f.List() }
+
 func (f fakeCheckouts) Get(id string) (evidence.Checkout, bool) {
 	c, ok := f[id]
 	return c, ok

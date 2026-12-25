@@ -312,6 +312,16 @@ func (r *Registry) List() []evidence.Checkout {
 	return out
 }
 
+// Known returns the checkouts in memory, most recently updated first, without
+// asking git: each is as its last run or Add left it, and worktrees not used
+// yet are missing. Their repositories are all known through another checkout,
+// so it suits finding a repository, for which List would read every worktree.
+func (r *Registry) Known() []evidence.Checkout {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.list()
+}
+
 // UseReports sets where checkouts' reports come from. It is wired in after
 // both exist, since the reports read checkouts here.
 func (r *Registry) UseReports(reports Reports) {

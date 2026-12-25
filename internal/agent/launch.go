@@ -277,18 +277,6 @@ func (s *Launcher) publish(t evidence.EventType, rec evidence.AgentRecord, items
 	s.Events.Publish(e)
 }
 
-// Cancel stops the agent running for checkout and reports whether there was
-// one.
-func (s *Launcher) Cancel(checkout string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	a, ok := s.running[checkout]
-	if ok {
-		a.cancel()
-	}
-	return ok
-}
-
 // Stop stops the running agent with the ID id and reports whether there was
 // one; it then ends as failed.
 func (s *Launcher) Stop(id string) bool {

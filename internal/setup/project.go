@@ -5,10 +5,9 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
-)
 
-// ProjectSettingsFile is where a repository keeps its settings, from its root.
-const ProjectSettingsFile = ".redpact/settings.json"
+	"github.com/wo658/redpact/internal/config"
+)
 
 // ProjectFiles reads files.
 type ProjectFiles interface {
@@ -64,7 +63,7 @@ func (s ProjectService) Connect(ctx context.Context, req Request) (Result, error
 	if err != nil {
 		return Result{}, &ProjectError{Code: ProjectNoWorktree, Err: err}
 	}
-	res := Result{Root: root, SettingsPath: filepath.Join(root, ProjectSettingsFile)}
+	res := Result{Root: root, SettingsPath: filepath.Join(root, config.SettingsFile)}
 	_, err = s.Files.ReadFile(res.SettingsPath)
 	switch {
 	case err == nil:

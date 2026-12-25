@@ -6,20 +6,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wo658/redpact/internal/config"
 	"github.com/wo658/redpact/internal/evidence"
 )
-
-// doctorSettingsPath is where a repository keeps its settings.
-const doctorSettingsPath = ".redpact/settings.json"
 
 // Machine runs the machine-wide checks; Service is one.
 type Machine interface {
 	Machine(ctx context.Context) Report
 }
 
-// Checkouts lists the known checkouts, most recently updated first.
+// Checkouts lists the known checkouts from memory, most recently updated
+// first.
 type Checkouts interface {
-	List() []evidence.Checkout
+	Known() []evidence.Checkout
 }
 
 // DoctorFiles tells whether a path exists.
@@ -80,7 +79,7 @@ func (w *DoctorWatch) Reachable(ctx context.Context) bool {
 func (w *DoctorWatch) unset() []Unset {
 	var out []Unset
 	seen := map[string]bool{}
-	for _, c := range w.Checkouts.List() {
+	for _, c := range w.Checkouts.Known() {
 		if c.Repo == "" || seen[c.RepoID] {
 			continue
 		}
@@ -88,7 +87,7 @@ func (w *DoctorWatch) unset() []Unset {
 		if there, err := w.Files.Exists(c.Repo); err != nil || !there {
 			continue
 		}
-		set, err := w.Files.Exists(filepath.Join(c.Repo, doctorSettingsPath))
+		set, err := w.Files.Exists(filepath.Join(c.Repo, config.SettingsFile))
 		if err != nil || set {
 			continue
 		}

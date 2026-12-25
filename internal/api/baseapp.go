@@ -44,7 +44,7 @@ func (h *handler) baseApp(w http.ResponseWriter, r *http.Request, call func(Base
 	}
 	id := r.PathValue("repo")
 	repo := ""
-	for _, c := range h.Checkouts.List() {
+	for _, c := range h.Checkouts.Known() {
 		if c.Repo != "" && c.RepoID == id {
 			repo = c.Repo
 			break

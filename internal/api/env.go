@@ -47,12 +47,9 @@ type EnvSetRequest struct {
 // EnvCodes are the error codes a local-value request answers with.
 var EnvCodes = []string{string(setup.VaultNoWorktree), string(runner.GitMissing), string(setup.NoValue), string(setup.InvalidName), string(setup.EmptyValue), "internal"}
 
-var envRefusals = refusals{other: http.StatusBadRequest, codes: map[string]refusal{
-	string(setup.VaultNoWorktree): {},
-	string(runner.GitMissing):     {http.StatusServiceUnavailable},
-	string(setup.NoValue):         {http.StatusNotFound},
-	string(setup.InvalidName):     {},
-	string(setup.EmptyValue):      {},
+var envRefusals = refusals{other: http.StatusBadRequest, codes: map[string]int{
+	string(runner.GitMissing): http.StatusServiceUnavailable,
+	string(setup.NoValue):     http.StatusNotFound,
 }}
 
 func (h *handler) listLocalValues(w http.ResponseWriter, r *http.Request) {
@@ -138,10 +135,6 @@ func (h *handler) answerList(w http.ResponseWriter, id, repo, secret string) {
 // cached.
 func (h *handler) localValuesRepo(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	w.Header().Set("Cache-Control", "no-store")
-	if h.LocalValues == nil {
-		writeJSON(w, http.StatusServiceUnavailable, EnvOutput{Error: &Problem{Code: "internal", Message: "this runtime cannot keep local values"}})
-		return "", "", false
-	}
 	id := r.PathValue("repo")
 	for _, c := range h.Checkouts.Known() {
 		if c.Repo != "" && c.RepoID == id {

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -113,9 +112,6 @@ func projectCommand(ctx context.Context, args []string, env Env) int {
 		})
 		return ExitInput
 	}
-	if env.Projects == nil {
-		return projectAnswer(env, api.ProjectOutput{}, errNoLists)
-	}
 	if sub == "check" {
 		out, err := env.Projects.Check(ctx, api.ProjectCheckRequest{List: string(content)})
 		return projectAnswer(env, out, err)
@@ -123,8 +119,6 @@ func projectCommand(ctx context.Context, args []string, env Env) int {
 	out, err := env.Projects.Apply(ctx, api.ProjectApplyRequest{List: string(content), Replace: replace})
 	return projectAnswer(env, out, err)
 }
-
-var errNoLists = errors.New("project lists need Redpact's data folder, which this machine does not have")
 
 func projectScan(ctx context.Context, env Env, dirs []string) int {
 	if len(dirs) == 0 {
@@ -136,17 +130,11 @@ func projectScan(ctx context.Context, env Env, dirs []string) int {
 			dirs[i] = filepath.Join(env.Dir, d)
 		}
 	}
-	if env.Projects == nil {
-		return projectAnswer(env, api.ProjectOutput{}, errNoLists)
-	}
 	out, err := env.Projects.Scan(ctx, api.ProjectScanRequest{Dirs: dirs})
 	return projectAnswer(env, out, err)
 }
 
 func projectSave(ctx context.Context, env Env, name string, replace bool) int {
-	if env.Projects == nil {
-		return projectAnswer(env, api.ProjectOutput{}, errNoLists)
-	}
 	out, err := env.Projects.Save(ctx, api.ProjectSaveRequest{Name: name, Dir: env.Dir, Replace: replace})
 	return projectAnswer(env, out, err)
 }

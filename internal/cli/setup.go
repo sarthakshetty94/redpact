@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -47,11 +46,6 @@ func (r RuntimeSetup) Apply(ctx context.Context, req api.SetupApplyRequest) (api
 	}
 	return client.ApplySetup(ctx, req)
 }
-
-var (
-	errNoSetup   = errors.New("checking settings needs Redpact's data folder, which this machine does not have")
-	errNoScanner = errors.New("this build cannot scan a worktree")
-)
 
 func setupCommand(ctx context.Context, args []string, env Env) int {
 	if len(args) == 0 {
@@ -104,9 +98,6 @@ func setupCommand(ctx context.Context, args []string, env Env) int {
 		})
 		return ExitInput
 	}
-	if env.Setup == nil {
-		return setupAnswer(env, api.SetupOutput{}, errNoSetup)
-	}
 	if sub == "check" {
 		req := api.SetupCheckRequest{Dir: env.Dir, Settings: string(content), Env: env.Environ}
 		out, err := env.Setup.Check(ctx, req, stderrProgress(env))
@@ -118,9 +109,6 @@ func setupCommand(ctx context.Context, args []string, env Env) int {
 }
 
 func setupScan(ctx context.Context, env Env) int {
-	if env.Scanner == nil {
-		return setupAnswer(env, api.SetupOutput{}, errNoScanner)
-	}
 	out, err := env.Scanner.Scan(ctx, env.Dir)
 	return setupAnswer(env, out, err)
 }

@@ -122,7 +122,7 @@ it from tracked files.
 ## Tests
 
 - Write the test first and observe a real assertion failure before implementing.
-- Prefer table-driven tests. `domain` packages must be testable without Docker.
+- Prefer table-driven tests. Vocabulary packages must be testable without Docker.
 - Build the local workspace image once per Docker engine with
   `docker build -t redpact-dev:go1.26.5-node24 .redpact`.
 - Run the checks through Redpact, from inside the worktree you are changing,

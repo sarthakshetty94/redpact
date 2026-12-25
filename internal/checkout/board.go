@@ -30,8 +30,8 @@ type Item struct {
 	Path   string `json:"path"`
 	Branch string `json:"branch"`
 	Base   string `json:"base"`
-	// Title is the branch name: work is named by its branch. It stays for
-	// clients that still read it.
+	// Title is the branch name: work is named by its branch. The web
+	// shows it.
 	Title      string     `json:"title"`
 	AgentState AgentState `json:"agentState"`
 	// AgentID is the agent Redpact started that runs in the checkout.

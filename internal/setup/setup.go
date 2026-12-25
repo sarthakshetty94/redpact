@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -194,7 +195,7 @@ func (s Service) Scan(ctx context.Context, dir string) (ScanResult, error) {
 		return ScanResult{}, err
 	}
 	res := ScanResult{Root: root, SettingsPath: filepath.Join(root, config.SettingsFile)}
-	res.SettingsFound, err = s.exists(res.SettingsPath)
+	res.SettingsFound, err = exists(s.Files, res.SettingsPath)
 	if err != nil {
 		return ScanResult{}, err
 	}
@@ -217,11 +218,7 @@ func (s Service) Check(ctx context.Context, req CheckRequest) (CheckResult, erro
 	if err != nil {
 		return CheckResult{}, &Error{Code: SettingsInvalid, Err: err}
 	}
-	names := make([]string, 0, len(settings.Tests))
-	for name := range settings.Tests {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := slices.Sorted(maps.Keys(settings.Tests))
 	defs := make([]config.Def, 0, len(names))
 	for _, name := range names {
 		def := settings.Tests[name]
@@ -293,7 +290,7 @@ func (s Service) Apply(ctx context.Context, req ApplyRequest) (ApplyResult, erro
 	}
 
 	res := ApplyResult{Path: filepath.Join(root, config.SettingsFile), Action: Created}
-	found, err := s.exists(res.Path)
+	found, err := exists(s.Files, res.Path)
 	if err != nil {
 		return ApplyResult{}, err
 	}
@@ -338,7 +335,7 @@ func (s Service) defaultImage(root string, content []byte, settings config.Setti
 	if _, explicit := fields["workspace"]; explicit {
 		return "", nil // An explicit null requests the host.
 	}
-	found, err := s.exists(filepath.Join(root, config.SettingsFile))
+	found, err := exists(s.Files, filepath.Join(root, config.SettingsFile))
 	if err != nil || found {
 		return "", err
 	}
@@ -357,8 +354,8 @@ func (s Service) root(ctx context.Context, dir string) (string, error) {
 	return root, nil
 }
 
-func (s Service) exists(path string) (bool, error) {
-	_, err := s.Files.ReadFile(path)
+func exists(files Files, path string) (bool, error) {
+	_, err := files.ReadFile(path)
 	switch {
 	case err == nil:
 		return true, nil

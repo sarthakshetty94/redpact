@@ -108,8 +108,8 @@ export interface Item {
   branch: string;
   base: string;
   /**
-   * Title is the branch name: work is named by its branch. It stays for
-   * clients that still read it.
+   * Title is the branch name: work is named by its branch. The web
+   * shows it.
    */
   title: string;
   agentState: AgentState;

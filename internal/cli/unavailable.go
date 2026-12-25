@@ -8,7 +8,7 @@ import (
 )
 
 // Unavailable stands in for what needs the data folder when there is none:
-// every call says why, so status, guide and skills still work.
+// every call says why, so context, connect and schema still work.
 type Unavailable struct{ Err error }
 
 func (u Unavailable) Test(context.Context, api.TestRequest, func(evidence.Event)) (api.TestOutput, error) {

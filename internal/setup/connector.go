@@ -35,7 +35,7 @@ type Scope string
 const (
 	// ScopeUser installs for every project of the current user.
 	ScopeUser Scope = "user"
-	// ScopeRepo installs into the worktree that contains Request.Dir.
+	// ScopeRepo installs into the worktree that contains ConnectorRequest.Dir.
 	ScopeRepo Scope = "repo"
 )
 

@@ -23,10 +23,6 @@ func (h *handler) worktreeApp(call func(WorktreeApps, context.Context, string) (
 		if !ok {
 			return
 		}
-		if h.WorktreeApps == nil {
-			writeJSON(w, http.StatusServiceUnavailable, WorktreeAppOutput{Error: &Problem{Code: "internal", Message: "this runtime cannot run worktree apps"}})
-			return
-		}
 		// A start goes on in the runtime whether or not the client waits.
 		app, err := call(h.WorktreeApps, context.WithoutCancel(r.Context()), c.Path)
 		if err != nil {

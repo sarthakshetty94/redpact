@@ -68,7 +68,7 @@ func (d Docker) StartIdle(ctx context.Context, spec IdleSpec) (string, error) {
 		args = append(args, "--network", spec.Network)
 	}
 	args = append(args, labelArgs(spec.Labels)...)
-	for _, vol := range sorted(spec.Volumes) {
+	for _, vol := range sortedKeys(spec.Volumes) {
 		args = append(args, "--mount", "type=volume,source="+vol+",target="+spec.Volumes[vol])
 	}
 	if spec.Docker {
@@ -209,7 +209,7 @@ func (d Docker) Find(ctx context.Context, name string) (Found, bool, error) {
 	if err := json.Unmarshal([]byte(f[2]), &found.Labels); err != nil {
 		return Found{}, false, fmt.Errorf("docker inspect %s labels: %w", name, err)
 	}
-	found.Spec = found.Labels["redpact.spec"]
+	found.Spec = found.Labels[LabelSpec]
 	return found, true, nil
 }
 
@@ -251,7 +251,7 @@ func staticPrefix(glob string) string {
 
 func labelArgs(labels map[string]string) []string {
 	var args []string
-	for _, k := range sorted(labels) {
+	for _, k := range sortedKeys(labels) {
 		args = append(args, "--label", k+"="+labels[k])
 	}
 	return args

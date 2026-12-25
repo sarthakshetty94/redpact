@@ -63,7 +63,7 @@ func (g *everyReadGit) Root(_ context.Context, dir string) (string, error) {
 // after the one before it, with its git count at zero.
 func testedRegistry(paths ...string) (*Registry, *everyReadGit) {
 	fg := &everyReadGit{}
-	r := New(fg, &fakeStore{}, fakeClock{})
+	r := New(fg, fakeClock{})
 	for i, p := range paths {
 		tested := run("r"+strconv.Itoa(i), evidence.CheckoutID(p), p, evidence.StatusFinished, t0.Add(time.Duration(i)*time.Minute))
 		tested.Source = &evidence.Source{End: &evidence.SourceState{Commit: "c1"}}

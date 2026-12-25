@@ -38,10 +38,6 @@ func (h *handler) stopBaseApp(w http.ResponseWriter, r *http.Request) {
 // baseApp answers with what call does to the app of the repository the
 // path names.
 func (h *handler) baseApp(w http.ResponseWriter, r *http.Request, call func(BaseApps, context.Context, string) (checkout.BaseApp, error)) {
-	if h.BaseApps == nil {
-		writeJSON(w, http.StatusServiceUnavailable, BaseAppOutput{Error: &Problem{Code: "internal", Message: "this runtime cannot run base branch apps"}})
-		return
-	}
 	id := r.PathValue("repo")
 	repo := ""
 	for _, c := range h.Checkouts.Known() {

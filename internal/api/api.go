@@ -495,16 +495,12 @@ func (h *handler) getCheckout(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.Explorations != nil {
-		sessions, err := h.Explorations(c.ID)
-		if err != nil {
-			writeAppError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, CheckoutView{Checkout: c, Explorations: sessions})
+	sessions, err := h.Explorations(c.ID)
+	if err != nil {
+		writeAppError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, c)
+	writeJSON(w, http.StatusOK, CheckoutView{Checkout: c, Explorations: sessions})
 }
 
 // reveal shows the checkout's worktree in the file manager of the machine
@@ -512,10 +508,6 @@ func (h *handler) getCheckout(w http.ResponseWriter, r *http.Request) {
 func (h *handler) reveal(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.checkoutAt(w, r)
 	if !ok {
-		return
-	}
-	if h.Reveal == nil {
-		writeError(w, http.StatusNotImplemented, "not_supported", "this runtime cannot open folders")
 		return
 	}
 	if err := h.Reveal(r.Context(), c.Path); err != nil {

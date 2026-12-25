@@ -519,7 +519,7 @@ func validName(s string) bool {
 
 func checkEnvNames(env map[string]string, bad func(string)) {
 	for _, n := range sortedKeys(env) {
-		if !validEnvName(n) {
+		if !ValidEnvName(n) {
 			bad(n)
 		}
 	}

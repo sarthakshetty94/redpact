@@ -121,14 +121,12 @@ type setupCheckLine struct {
 // SetupCodes are the error codes a settings check or write answers with.
 var SetupCodes = []string{string(setup.NoWorktree), string(setup.SettingsInvalid), string(setup.NotSupported), string(setup.NotChecked), string(setup.CheckFailed), string(setup.SettingsExist), "internal"}
 
-var setupRefusals = refusals{other: http.StatusBadRequest, codes: map[string]refusal{
-	string(setup.NoWorktree):      {http.StatusNotFound},
-	string(runner.GitMissing):     {http.StatusServiceUnavailable},
-	string(setup.SettingsInvalid): {},
-	string(setup.NotSupported):    {},
-	string(setup.NotChecked):      {http.StatusConflict},
-	string(setup.CheckFailed):     {http.StatusConflict},
-	string(setup.SettingsExist):   {http.StatusConflict},
+var setupRefusals = refusals{other: http.StatusBadRequest, codes: map[string]int{
+	string(setup.NoWorktree):    http.StatusNotFound,
+	string(runner.GitMissing):   http.StatusServiceUnavailable,
+	string(setup.NotChecked):    http.StatusConflict,
+	string(setup.CheckFailed):   http.StatusConflict,
+	string(setup.SettingsExist): http.StatusConflict,
 }}
 
 func (h *handler) askSetup(w http.ResponseWriter, r *http.Request) {

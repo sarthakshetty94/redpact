@@ -112,8 +112,8 @@ function describe(run: RunSummary) {
   return [date, scope, run.result ?? run.status].filter(Boolean).join(" · ");
 }
 
-function RunChoice({ id, read, current, onPick }: { id: string; read?: Read; current?: string; onPick: (id: string) => void }) {
-  const info = useResource<RunSummary>(read ?? emptyRead, read ? "runs/" + encodeURIComponent(id) : "", 0);
+function RunChoice({ id, read, current, onPick }: { id: string; read: Read; current?: string; onPick: (id: string) => void }) {
+  const info = useResource<RunSummary>(read, "runs/" + encodeURIComponent(id), 0);
   return (
     <Button
       variant={id === current ? "secondary" : "ghost"}
@@ -126,9 +126,6 @@ function RunChoice({ id, read, current, onPick }: { id: string; read?: Read; cur
       {info.data?.status ? describe(info.data) : id}
     </Button>
   );
-}
-async function emptyRead() {
-  return null;
 }
 
 /** Show recorded outcomes and base comparisons independently of the merge verdict. */
@@ -203,7 +200,7 @@ export function WorktreeTests({
   busy,
   onRun,
 }: {
-  read?: Read;
+  read: Read;
   branch: string;
   base?: string;
   run: { data?: RunSummary & Pick<Run, "tests">; loading: boolean; failed?: boolean };

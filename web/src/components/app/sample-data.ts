@@ -217,7 +217,7 @@ const data: Record<string, unknown> = {
     unreadable: ["~/.ssh", "~/.aws"],
     dataFolderUnreadable: true,
     roles: [
-      { role: "review", writes: "nothing", tools: ["Read", "Grep", "Glob"], denied: ["WebFetch"], network: "none" },
+      { role: "ask", writes: "nothing", tools: ["Read", "Grep", "Glob"], denied: ["WebFetch"], network: "none" },
       { role: "merge", writes: "worktree", tools: ["Read", "Edit", "Bash(./gradlew test)"], denied: ["WebFetch"], network: "none" },
     ],
   },

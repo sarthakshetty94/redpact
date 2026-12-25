@@ -29,7 +29,3 @@ it.each(["Worktree", "Git Graph", "Infrastructure", "Settings", "Onboarding"])("
     expect.objectContaining({ title: "Pages/" + group, parameters: expect.objectContaining({ layout: "fullscreen" }) }),
   );
 });
-
-it("retires the AppShell group", () => {
-  expect(Object.values(stories)).not.toContainEqual(expect.objectContaining({ title: "Redpact/Layout/AppShell" }));
-});

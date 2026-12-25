@@ -10,13 +10,5 @@
   "arrowParens": "always",
   "endOfLine": "lf",
   "sortPackageJson": false,
-  "ignorePatterns": [
-    "src/api/generated/**",
-    "dist/**",
-    "storybook-static/**",
-    "public/**",
-    "patches/**",
-    "licenses/**",
-    "package-lock.json"
-  ]
+  "ignorePatterns": ["src/api/generated/**", "dist/**", "storybook-static/**", "licenses/**", "package-lock.json"]
 }

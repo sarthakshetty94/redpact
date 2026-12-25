@@ -93,11 +93,16 @@ function firstRead(resource: { loading: boolean; data?: unknown; failed?: boolea
 }
 
 type ProjectProps = { project?: Workspace; read: Read };
-export function Infrastructure({ project, read, write, revision = 0 }: ProjectProps & { write?: Write; revision?: number }) {
+export function Infrastructure({
+  project,
+  read,
+  write,
+  revision = 0,
+}: ProjectProps & { project: Workspace; write?: Write; revision?: number }) {
   const [retry, setRetry] = useState(0);
   const [view, setView] = useState("services");
-  const prefix = project ? "projects/" + encodeURIComponent(project.id) : "";
-  const stack = useResource<Stack>(read, prefix && prefix + "/stack", revision + retry);
+  const prefix = "projects/" + encodeURIComponent(project.id);
+  const stack = useResource<Stack>(read, prefix + "/stack", revision + retry);
   const diagramRead = useCallback(
     async (path: string, signal: AbortSignal) => {
       try {
@@ -111,10 +116,7 @@ export function Infrastructure({ project, read, write, revision = 0 }: ProjectPr
     },
     [read],
   );
-  const diagram = useResource<DiagramView | null>(diagramRead, prefix && view === "diagram" ? prefix + "/diagram" : "", revision + retry);
-  if (!project) {
-    return <p>No project selected</p>;
-  }
+  const diagram = useResource<DiagramView | null>(diagramRead, view === "diagram" ? prefix + "/diagram" : "", revision + retry);
   const refresh = (
     <Button variant="outline" size="sm" onClick={() => setRetry((n) => n + 1)}>
       Check again

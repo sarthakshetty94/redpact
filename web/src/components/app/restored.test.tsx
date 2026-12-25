@@ -94,7 +94,7 @@ const agents = {
     timeoutMinutes: 30,
     unreadable: ["~/.ssh"],
     dataFolderUnreadable: true,
-    roles: [{ role: "review", writes: "nothing", tools: ["Read"], denied: ["Bash"], network: "none" }],
+    roles: [{ role: "ask", writes: "nothing", tools: ["Read"], denied: ["Bash"], network: "none" }],
   },
   "skills?project=a%2Fb": {
     agents: [{ target: "claude", places: [{ scope: "user", state: "not_installed", install: "claude plugin install redpact@redpact" }] }],

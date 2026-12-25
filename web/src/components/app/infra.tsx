@@ -106,7 +106,7 @@ const refusals = {
 export type BaseAppVerb = keyof typeof refusals;
 
 /** baseAppFailure is what failed last: the app itself, or a newer commit while the app keeps running. */
-export function baseAppFailure(app?: BaseApp) {
+function baseAppFailure(app?: BaseApp) {
   if (app?.state === "failed") {
     return { title: "", commit: app.commit, detail: app.detail };
   }

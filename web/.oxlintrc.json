@@ -9,7 +9,7 @@
     "builtin": true,
     "browser": true
   },
-  "ignorePatterns": ["dist/**", "storybook-static/**", "node_modules/**", "public/**"],
+  "ignorePatterns": ["dist/**", "storybook-static/**", "node_modules/**"],
   "rules": {
     "react/react-in-jsx-scope": "off",
     "unicorn/consistent-function-scoping": "off",
@@ -32,7 +32,7 @@
   },
   "overrides": [
     {
-      "files": ["**/*.test.ts", "**/*.test.tsx", "src/test-setup.ts", "tools/**", "vite.config.ts"],
+      "files": ["**/*.test.ts", "**/*.test.tsx", "src/test-setup.ts", "vite.config.ts"],
       "env": { "node": true }
     }
   ]

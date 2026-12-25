@@ -1,6 +1,6 @@
 # Redpact web
 
-Run `npm ci` and `npm run dev` from this directory. The dashboard reads the local runtime through same-origin `/api/v1` endpoints. The Redpact App story uses local examples. Both use the shadcn Nova preset, Radix primitives, and a contrast-adjusted [Cuelark Linear theme](https://ui.cuelark.com/themes/linear) in `src/index.css`.
+Run `npm ci` and `npm run dev` from this directory. The dashboard reads the local runtime through same-origin `/api/v1` endpoints. The Pages stories and the hosted demo (`npm run build:demo`) show the same app on the examples in `src/components/app/sample-data.ts`. All of them use the shadcn Nova preset, Radix primitives, and a contrast-adjusted [Cuelark Linear theme](https://ui.cuelark.com/themes/linear) in `src/index.css`.
 
 Use `npx shadcn add <component>` to add official components. For a community component, check the source license and assets for permission to modify and redistribute them, then use the registry's install URL with `npx shadcn add <url>`. Keep required attribution and use the shared theme tokens.
 

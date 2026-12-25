@@ -62,7 +62,7 @@ func TestStartPublishes(t *testing.T) {
 		t.Fatalf("event types = %v, want %v", types, wantTypes)
 	}
 	wantItems := []evidence.AgentItem{{Kind: evidence.ItemKindText, Text: "Looking."}, {Kind: evidence.ItemKindTool, Tool: "Read", Text: "a.go"}, {Kind: evidence.ItemKindText, Text: "It expects 10."}}
-	if items := Output(last, store.logs[first.ID].Bytes()); !slices.Equal(items, wantItems) {
+	if items := Output(store.logs[first.ID].Bytes()); !slices.Equal(items, wantItems) {
 		t.Fatalf("items = %+v, want %+v", items, wantItems)
 	}
 	if len(store.saved) != 2 || store.saved[0].State != evidence.AgentStateRunning || store.saved[1].State != evidence.AgentStateExited {
@@ -93,7 +93,7 @@ func TestStartPublishesThinkingOnce(t *testing.T) {
 	if want := []evidence.EventType{evidence.AgentStarted, evidence.AgentOutput, evidence.AgentFinished}; !slices.Equal(types, want) {
 		t.Fatalf("event types = %v, want %v", types, want)
 	}
-	items := Output(last, store.logs[last.ID].Bytes())
+	items := Output(store.logs[last.ID].Bytes())
 	if want := []evidence.AgentItem{{Kind: evidence.ItemKindThinking}}; !slices.Equal(items, want) {
 		t.Fatalf("items = %+v, want %+v", items, want)
 	}
@@ -123,35 +123,20 @@ func TestStop(t *testing.T) {
 	}
 }
 
-func TestChatIntent(t *testing.T) {
-	const request = `{"type":"result","subtype":"success","structured_output":{"reply":"OK","requestChanges":true}}`
-	for _, tt := range []struct {
-		name, output string
-		code         int
-		want         bool
-	}{
-		{"request", request, 0, true},
-		{"question", `{"type":"result","subtype":"success","structured_output":{"reply":"OK","requestChanges":false}}`, 0, false},
-		{"failed", request, 1, false},
-		{"error", `{"type":"result","subtype":"success","is_error":true,"structured_output":{"reply":"OK","requestChanges":true}}`, 0, false},
-		{"quoted", `{"type":"assistant","message":{"content":[{"type":"text","text":"requestChanges: true"}]}}`, 0, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			exec := &fakeExec{run: exitWith(tt.code, tt.output)}
-			s := newService(exec, &fakeStore{}, "")
-			calls := 0
-			_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: askSpec(), Prompt: "Review", RequestChanges: func(context.Context) error { calls++; return nil }})
-			if err != nil {
-				t.Fatal(err)
-			}
-			rec := <-done
-			if !slices.Contains(exec.cmd.Args, "--json-schema") || (calls == 1) != tt.want || calls > 1 {
-				t.Fatalf("calls=%d, args=%v", calls, exec.cmd.Args)
-			}
-			items := Output(rec, []byte(tt.output))
-			if tt.want && (len(items) != 2 || items[1].Text != "Change request recorded.") {
-				t.Fatalf("items=%v", items)
-			}
-		})
+// A chat answers in plain text: nothing it says is read as a decision.
+func TestChatAsksForNoStructuredReply(t *testing.T) {
+	const reply = `{"type":"assistant","message":{"content":[{"type":"text","text":"Reviewed."}]}}`
+	exec := &fakeExec{run: exitWith(0, reply)}
+	s := newService(exec, &fakeStore{}, "")
+	_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: askSpec(), Prompt: "Review"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if slices.Contains(exec.cmd.Args, "--json-schema") {
+		t.Fatalf("args = %v", exec.cmd.Args)
+	}
+	if want := []evidence.AgentItem{{Kind: evidence.ItemKindText, Text: "Reviewed."}}; !slices.Equal(Output([]byte(reply)), want) {
+		t.Fatalf("Output = %+v, want %+v", Output([]byte(reply)), want)
 	}
 }

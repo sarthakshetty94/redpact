@@ -36,7 +36,7 @@ const (
 	// DeliveryReasonNone: something was landed, or nothing failed yet.
 	DeliveryReasonNone DeliveryReason = ""
 	// DeliveryReasonStale: while the delivery waited, the worktree's commit or the
-	// report's version changed, or the person asked for changes.
+	// report's version changed.
 	DeliveryReasonStale DeliveryReason = "stale"
 	// DeliveryReasonUncommitted: the worktree has changes that are not committed.
 	DeliveryReasonUncommitted DeliveryReason = "uncommitted"

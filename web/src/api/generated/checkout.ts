@@ -228,8 +228,9 @@ export const KindReview = "review";
 export const KindNoReport = "no_report";
 export const KindNotTested = "not_tested";
 /**
- * KindChangesRequested: a person asked for changes the agent has not
- * answered with a new summary; Count is how many.
+ * KindChangesRequested: a merge did not land and Redpact asked for
+ * changes the agent has not answered with a new summary; Count is how
+ * many.
  */
 export const KindChangesRequested = "changes_requested";
 /**

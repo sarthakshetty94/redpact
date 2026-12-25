@@ -227,7 +227,7 @@ export type DeliveryState = typeof DeliveryStateNone | typeof DeliveryStateQueue
 export const DeliveryReasonNone = "";
 /**
  * DeliveryReasonStale: while the delivery waited, the worktree's commit or the
- * report's version changed, or the person asked for changes.
+ * report's version changed.
  */
 export const DeliveryReasonStale = "stale";
 /**

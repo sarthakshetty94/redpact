@@ -487,7 +487,7 @@ func (r *delivery) holds(ctx context.Context) *evidence.Delivery {
 		return &refused
 	}
 	if !Holds(stored, r.d, now) {
-		refused := r.failed(evidence.DeliveryReasonStale, "the code, the summary or the change requests moved on after the merge was asked for; read the report and merge again")
+		refused := r.failed(evidence.DeliveryReasonStale, "the code or the summary moved on after the merge was asked for; read the report and merge again")
 		return &refused
 	}
 	return nil

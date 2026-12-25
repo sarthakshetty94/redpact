@@ -99,8 +99,6 @@ type Request struct {
 	// the report version it reviews, kept in its record.
 	Message       string
 	ReportVersion int
-	// RequestChanges records the original message against the reviewed version.
-	RequestChanges func(context.Context) error
 }
 
 // Check reports whether Start would refuse req as it is now, with the same
@@ -128,17 +126,8 @@ func build(req Request) (Command, error) {
 	if err != nil {
 		return Command{}, &Error{Code: Invalid, Err: err}
 	}
-	if req.Spec.Role == evidence.RoleAsk && req.RequestChanges != nil {
-		cmd.Args = append(cmd.Args, "--json-schema", reviewSchema)
-	}
 	return cmd, nil
 }
-
-const reviewSchema = `{
- "type":"object",
- "properties":{"reply":{"type":"string"},"requestChanges":{"type":"boolean"}},
- "required":["reply","requestChanges"],"additionalProperties":false
-}`
 
 // busy refuses a checkout that already has an agent. s.mu must be held.
 func (s *Launcher) busy(checkout string) error {
@@ -212,24 +201,15 @@ func (s *Launcher) Start(ctx context.Context, req Request) (evidence.AgentRecord
 	done := make(chan evidence.AgentRecord, 1)
 	go func() {
 		defer close(done)
-		done <- s.run(
-			runCtx, rec, cmd, env, prompt, log, req.RequestChanges,
-		)
+		done <- s.run(runCtx, rec, cmd, env, prompt, log)
 	}()
 	return rec, done, nil
 }
 
-func (s *Launcher) run(
-	ctx context.Context, rec evidence.AgentRecord, cmd Command, env []string,
-	prompt string, log io.WriteCloser, requestChanges func(context.Context) error,
-) evidence.AgentRecord {
-	var decision *reviewDecision
+func (s *Launcher) run(ctx context.Context, rec evidence.AgentRecord, cmd Command, env []string, prompt string, log io.WriteCloser) evidence.AgentRecord {
 	var fold thinkingFold
 	tail := &tailWriter{max: tailBytes}
 	lines := &lineWriter{each: func(line []byte) {
-		if requestChanges != nil && rec.Role == evidence.RoleAsk {
-			decision = lastReview(line, decision)
-		}
 		if len(fold.next(Items(line))) > 0 {
 			s.publish(evidence.AgentOutput, rec)
 		}
@@ -239,11 +219,6 @@ func (s *Launcher) run(
 	// The error only repeats what started and code say; the log has the rest.
 	stopped := ctx.Err() != nil
 	rec.State = Judge(Exit{Started: started, Code: code, Stopped: stopped, Tail: tail.buf})
-	if rec.State == evidence.AgentStateExited && decision != nil && *decision.RequestChanges {
-		if err := requestChanges(ctx); err != nil {
-			rec.State = evidence.AgentStateFailed
-		}
-	}
 	log.Close()
 
 	s.mu.Lock()

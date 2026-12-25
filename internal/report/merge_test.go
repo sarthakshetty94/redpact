@@ -40,14 +40,6 @@ func TestRequestRefusals(t *testing.T) {
 			setup: func(h *mergeHarness) { h.checkouts[0].Branch = "" },
 		},
 		{
-			name: "a person asked for changes", checkout: mergeID, how: "merge", into: "main", want: NotReviewable,
-			setup: func(h *mergeHarness) {
-				r := mergeReviewed(mergeCodeA)
-				r.ChangeRequests = []ChangeRequest{{ID: 1, Body: "rename it", Open: true, Version: 1}}
-				h.reports.reports[mergeID] = r
-			},
-		},
-		{
 			name: "a newer summary than the person read", checkout: mergeID, how: "merge", into: "main", want: VersionMismatch,
 			setup: func(h *mergeHarness) {
 				r := mergeReviewed(mergeCodeA)

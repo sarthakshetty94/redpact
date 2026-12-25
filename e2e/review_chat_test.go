@@ -27,12 +27,9 @@ func TestReviewChat(t *testing.T) {
 	}
 	id := evidence.CheckoutID(feat)
 	var session string
-	for _, step := range []struct{ message, decision string }{
-		{"What changed?", "false"},
-		{"Keep the first line unchanged.", "true"},
-	} {
-		claude.plan(t, `echo '{"type":"result","subtype":"success","is_error":false,"structured_output":{"reply":"Reviewed.","requestChanges":`+step.decision+`}}'`)
-		payload, err := json.Marshal(map[string]string{"message": step.message, "session": session})
+	for _, message := range []string{"What changed?", "Keep the first line unchanged."} {
+		claude.plan(t, `echo '{"type":"assistant","message":{"content":[{"type":"text","text":"Reviewed."}]}}'`)
+		payload, err := json.Marshal(map[string]string{"message": message, "session": session})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,20 +55,14 @@ func TestReviewChat(t *testing.T) {
 		if rec.State != evidence.AgentStateExited {
 			t.Fatalf("agent: %+v", rec)
 		}
-		r := delivered(t, info, id)
-		if step.decision == "false" {
-			if r.State != "review" || len(r.ChangeRequests) != 0 {
-				t.Fatalf("question altered review: %+v", r)
-			}
-			continue
-		}
-		if r.State != "draft" || len(r.ChangeRequests) != 1 || r.ChangeRequests[0].Body != step.message {
-			t.Fatalf("request: %+v", r)
-		}
 		var items []evidence.AgentItem
 		get(t, info, "/api/v1/agents/"+rec.ID+"/output", &items)
-		if len(items) != 2 || items[1].Text != "Change request recorded." {
-			t.Fatalf("receipt: %+v", items)
+		if len(items) != 1 || items[0].Text != "Reviewed." {
+			t.Fatalf("answer: %+v", items)
+		}
+		// Talking about the work changes nothing about its report.
+		if r := delivered(t, info, id); r.State != "review" || len(r.ChangeRequests) != 0 {
+			t.Fatalf("chat altered the review: %+v", r)
 		}
 	}
 }

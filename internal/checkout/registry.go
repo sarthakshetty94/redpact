@@ -77,7 +77,7 @@ type Registry struct {
 	// added keeps the worktrees added by path; nil keeps none.
 	added Added
 	// reads keeps List's git answers for a moment; nil keeps none.
-	reads *Cache
+	reads *listReads
 }
 
 // tested is the code and the base branch commit of a checkout's last
@@ -257,7 +257,8 @@ func (r *Registry) describeAt(ctx context.Context, id, path string) evidence.Che
 	if err == nil {
 		c.Repo, c.Branch = repo, branch
 		c.RepoID = evidence.RepoID(repo)
-		// Until projects arrive, a repository is its own project.
+		// A repository in no list is its own project; withProject names
+		// the others'.
 		c.ProjectID = c.RepoID
 		r.diverge(ctx, r.git, &c)
 	}

@@ -17,6 +17,7 @@ type fakeContainers struct {
 	opened  int
 	fresh   bool
 	ws      config.Workspace
+	images  []string
 	run     string
 	openErr error
 	session *fakeSession
@@ -25,6 +26,7 @@ type fakeContainers struct {
 func (f *fakeContainers) Open(_ context.Context, root string, ws config.Workspace, o OpenOptions, out io.Writer) (Session, error) {
 	f.opened++
 	f.ws, f.fresh, f.run = ws, o.Fresh, o.Run
+	f.images = append(f.images, ws.Image)
 	if f.openErr != nil {
 		return nil, f.openErr
 	}
@@ -61,24 +63,22 @@ type runIDObserver struct{ fakeObserver }
 
 func (runIDObserver) RunID() string { return "20261204-abc" }
 
-const workspaceSettings = `{"tests": {"u": {"mode": "in-process", "command": "./gradlew test"}},
- "workspace": {"image": "eclipse-temurin:21-jdk", "cache": ["/root/.gradle"]}}`
+var testWorkspace = &config.Workspace{Image: "eclipse-temurin:21-jdk", Cache: []string{"/root/.gradle"}}
 
 func TestRunInWorkspaceContainer(t *testing.T) {
 	session := &fakeSession{}
 	containers := &fakeContainers{session: session}
 	host := &svcExecutor{}
 	svc := &fakeServices{exports: map[string]string{"DB_HOST": "redpact-x1"}}
-	s := Service{
+	s := Tester{
 		Executor: host, Services: svc, Containers: containers,
-		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)},
 	}
 	defs := []config.Def{
 		{Name: "unit", Command: "./gradlew test", Dir: "server", Env: config.Env{Passthrough: []string{"CI"}}},
 		{Name: "e2e", Command: "./gradlew e2e", Uses: []string{"postgres"}},
 	}
 	obs := &runIDObserver{}
-	runs := s.Run(context.Background(), root, defs, []string{"PATH=/opt/homebrew/bin", "CI=true"}, map[string]string{"REDPACT_SCOPE": "change"}, obs)
+	runs := s.RunIn(context.Background(), root, defs, testWorkspace, []string{"PATH=/opt/homebrew/bin", "CI=true"}, map[string]string{"REDPACT_SCOPE": "change"}, obs)
 
 	for _, r := range runs {
 		if r.Status != Passed {
@@ -111,9 +111,8 @@ func TestRunInWorkspaceContainer(t *testing.T) {
 
 func TestRunInWorkspaceContainerFresh(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
-	s := Service{Executor: &svcExecutor{}, Containers: containers,
-		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)}}
-	s.Run(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, []string{}, map[string]string{"REDPACT_SCOPE": "full"}, nil)
+	s := Tester{Executor: &svcExecutor{}, Containers: containers}
+	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, testWorkspace, []string{}, map[string]string{"REDPACT_SCOPE": "full"}, nil)
 	if !containers.fresh {
 		t.Fatal("a full run must start from a new workspace volume")
 	}
@@ -122,9 +121,8 @@ func TestRunInWorkspaceContainerFresh(t *testing.T) {
 func TestRunInWorkspaceContainerCannotOpen(t *testing.T) {
 	containers := &fakeContainers{openErr: errors.New("pull eclipse-temurin:21-jdk: denied")}
 	host := &svcExecutor{}
-	s := Service{Executor: host, Containers: containers,
-		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)}}
-	runs := s.Run(context.Background(), root, []config.Def{{Name: "a", Command: "x"}, {Name: "b", Command: "y"}}, []string{}, nil, nil)
+	s := Tester{Executor: host, Containers: containers}
+	runs := s.RunIn(context.Background(), root, []config.Def{{Name: "a", Command: "x"}, {Name: "b", Command: "y"}}, testWorkspace, []string{}, nil, nil)
 	for _, r := range runs {
 		if r.Status != RunnerFailed || !strings.Contains(r.Detail, "cannot start the workspace container: pull eclipse-temurin:21-jdk: denied") {
 			t.Fatalf("run %s = %+v", r.Name, r)
@@ -138,10 +136,9 @@ func TestRunInWorkspaceContainerCannotOpen(t *testing.T) {
 func TestRunInWorkspaceContainerReadsCollectedResults(t *testing.T) {
 	session := &fakeSession{exit: 1}
 	results := &fakeResults{cases: []evidence.Case{{Suite: "S", Name: "t", Status: evidence.CaseStatusFailed}}}
-	s := Service{Executor: &svcExecutor{}, Containers: &fakeContainers{session: session}, Results: results,
-		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(workspaceSettings)}}
+	s := Tester{Executor: &svcExecutor{}, Containers: &fakeContainers{session: session}, Results: results}
 	def := config.Def{Name: "u", Command: "x", Dir: "server", Results: &config.Results{Format: config.JUnit, Path: "build/test-results/**/*.xml"}}
-	runs := s.Run(context.Background(), root, []config.Def{def}, []string{}, nil, nil)
+	runs := s.RunIn(context.Background(), root, []config.Def{def}, testWorkspace, []string{}, nil, nil)
 	if runs[0].Status != Failed || !runs[0].CasesRead {
 		t.Fatalf("run = %+v", runs[0])
 	}
@@ -157,22 +154,11 @@ func TestRunInWorkspaceContainerReadsCollectedResults(t *testing.T) {
 	}
 }
 
-func TestRunWithoutWorkspaceStaysOnTheHost(t *testing.T) {
-	containers := &fakeContainers{session: &fakeSession{}}
-	host := &svcExecutor{}
-	s := Service{Executor: host, Containers: containers,
-		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(`{"tests": {"u": {"mode": "in-process", "command": "go test ./..."}}}`)}}
-	s.Run(context.Background(), root, []config.Def{{Name: "u", Command: "go test ./..."}}, []string{}, nil, nil)
-	if containers.opened != 0 || !host.ran {
-		t.Fatalf("opened %d, host ran %v", containers.opened, host.ran)
-	}
-}
-
 func TestRunInUsesTheGivenWorkspace(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
 	host := &svcExecutor{}
 	// The settings on disk have no workspace; the proposal being checked does.
-	s := Service{Executor: host, Containers: containers,
+	s := Tester{Executor: host, Containers: containers,
 		Files: fakeFiles{filepath.Join(root, config.SettingsFile): []byte(`{"tests": {"u": {"mode": "in-process", "command": "x"}}}`)}}
 	ws := &config.Workspace{Image: "node:24-slim"}
 	s.RunIn(context.Background(), root, []config.Def{{Name: "u", Command: "x"}}, ws, []string{}, nil, nil)

@@ -28,7 +28,7 @@ func TestTestAddsLocalValues(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(withEnv)}
 	exec := &envExecutor{files: files}
 	locals := &fakeLocals{values: map[string]string{"DATABASE_URL": "local", "APP_ENV": "local", "API_KEY": "k-123"}}
-	s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Locals: locals}
+	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Locals: locals}
 
 	env := []string{"PATH=/bin", "DATABASE_URL=shell", "EDITOR=vim"}
 	if _, err := s.Test(context.Background(), Request{Dir: root, Env: env}); err != nil {
@@ -55,7 +55,7 @@ func TestTestMasksLocalValues(t *testing.T) {
 		return 1
 	}}
 	obs := &fakeObserver{}
-	s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec,
+	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec,
 		Locals: &fakeLocals{values: map[string]string{"API_KEY": "secret-123"}}}
 	if _, err := s.Test(context.Background(), Request{Dir: root, Observer: obs}); err != nil {
 		t.Fatalf("Test: %v", err)
@@ -68,7 +68,7 @@ func TestTestMasksLocalValues(t *testing.T) {
 
 func TestTestFailsWhenLocalValuesCannotBeRead(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(unitSettings)}
-	s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: &fakeExecutor{t: t},
+	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: &fakeExecutor{t: t},
 		Locals: &fakeLocals{err: errors.New("bad env.json")}}
 	out, err := s.Test(context.Background(), Request{Dir: root})
 	if err != nil {

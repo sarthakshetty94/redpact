@@ -12,11 +12,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Ping asks the engine at h for GET /_ping, the call the Docker CLI uses to
 // check an engine is up. It speaks HTTP directly, so finding a host needs no
-// Docker client library.
+// Docker client library; only an engine behind SSH is asked through the
+// docker command.
 func Ping(ctx context.Context, h Host) error {
 	u, err := url.Parse(h.Addr)
 	if err != nil || u.Scheme == "" {
@@ -27,6 +29,11 @@ func Ping(ctx context.Context, h Host) error {
 	defer tr.CloseIdleConnections()
 	target := "http://docker/_ping"
 	switch u.Scheme {
+	case "ssh":
+		if _, stderr, err := capture(dockerCommand(ctx, h, "version", "--format", "{{.Server.Version}}")); err != nil {
+			return pingError(ctx, stderr, err)
+		}
+		return nil
 	case "unix":
 		path := u.Path
 		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -36,7 +43,7 @@ func Ping(ctx context.Context, h Host) error {
 	case "tcp":
 		target = "http://" + u.Host + "/_ping"
 		if h.TLS != nil {
-			cfg, err := tlsConfig(*h.TLS)
+			cfg, err := tlsConfig(*h.TLS, h.Context != "")
 			if err != nil {
 				return err
 			}
@@ -67,9 +74,20 @@ func Ping(ctx context.Context, h Host) error {
 	return nil
 }
 
-// tlsConfig loads ca.pem, cert.pem and key.pem from t.Dir. Each file is
-// optional, as with the Docker CLI.
-func tlsConfig(t TLS) (*tls.Config, error) {
+// pingError prefers the time running out, then docker's own words.
+func pingError(ctx context.Context, stderr []byte, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if msg := strings.TrimSpace(string(stderr)); msg != "" {
+		return errors.New(msg)
+	}
+	return err
+}
+
+// tlsConfig loads ca.pem, cert.pem and key.pem from t.Dir. As with the
+// Docker CLI, each is optional in a context, and outside one ca.pem is not.
+func tlsConfig(t TLS, context bool) (*tls.Config, error) {
 	// Without DOCKER_TLS_VERIFY the Docker CLI encrypts but does not check
 	// the server's certificate; do the same.
 	cfg := &tls.Config{InsecureSkipVerify: !t.Verify}
@@ -81,7 +99,7 @@ func tlsConfig(t TLS) (*tls.Config, error) {
 			return nil, fmt.Errorf("no certificates in %s", filepath.Join(t.Dir, "ca.pem"))
 		}
 		cfg.RootCAs = pool
-	case !errors.Is(err, fs.ErrNotExist):
+	case !context || !errors.Is(err, fs.ErrNotExist):
 		return nil, err
 	}
 	cert, err := tls.LoadX509KeyPair(filepath.Join(t.Dir, "cert.pem"), filepath.Join(t.Dir, "key.pem"))

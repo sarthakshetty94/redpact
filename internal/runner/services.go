@@ -96,8 +96,6 @@ type Services struct {
 	AppsDir string
 	// Labels are put on every container, so they can be found again.
 	Labels map[string]string
-	// PortHost is where published container ports are reached.
-	PortHost string
 	// ReadyTimeout bounds how long a container or process may take to get
 	// ready; zero means DefaultReadyTimeout.
 	ReadyTimeout time.Duration
@@ -504,7 +502,7 @@ func (s *Services) startContainer(ctx context.Context, list config.ServiceList, 
 	}
 	// Readiness is checked from this machine, on the published ports; a
 	// test on the network reaches the container by name on its own ports.
-	ep := config.Endpoint{Host: s.PortHost, Ports: c.Ports}
+	ep := config.Endpoint{Host: c.Host, Ports: c.Ports}
 	if err := s.waitContainer(ctx, id, ready, ep); err != nil {
 		return fail(err)
 	}

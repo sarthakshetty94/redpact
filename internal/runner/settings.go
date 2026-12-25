@@ -36,7 +36,7 @@ func (l Loaded) TestNames() []string {
 // dir without running anything. Errors are *Error with code GitMissing,
 // NoWorktree, NotSetup or SettingsInvalid; Root is set whenever the worktree
 // was found.
-func (s Service) Settings(ctx context.Context, dir string) (Loaded, error) {
+func (s Tester) Settings(ctx context.Context, dir string) (Loaded, error) {
 	root, err := s.Worktree.Root(ctx, dir)
 	if err != nil {
 		return Loaded{}, &Error{Code: rootCode(err), Err: err}

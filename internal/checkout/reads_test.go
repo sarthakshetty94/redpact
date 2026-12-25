@@ -130,17 +130,17 @@ func TestGetReadsGitAfresh(t *testing.T) {
 	}
 }
 
-// Forget drops what was read, so a change git reported shows at once.
-func TestForgetDropsReads(t *testing.T) {
+// A change git reported shows at once.
+func TestHeardDropsReads(t *testing.T) {
 	fg := &tallyGit{}
 	r := listedRegistry(t, fg, &movingClock{now: t0})
 	r.CacheReads(2 * time.Second)
 
 	r.List()
-	r.Forget()
+	r.Heard(evidence.Event{Type: evidence.CheckoutChanged})
 	r.List()
 	if s := fg.sources.Load(); s != 2 {
-		t.Fatalf("source read %d times across Forget, want 2", s)
+		t.Fatalf("source read %d times across the change, want 2", s)
 	}
 }
 

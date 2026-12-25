@@ -484,7 +484,7 @@ type Mount struct {
 type ComposeFile struct {
 	Services map[string]ComposeService
 	// Warnings are variables the file interpolates that have no value.
-	// KindCompose replaces them with an empty string, which hides a missing
+	// Compose replaces them with an empty string, which hides a missing
 	// password or URL, so they count as problems.
 	Warnings []string
 }

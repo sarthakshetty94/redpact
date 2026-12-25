@@ -60,6 +60,9 @@ type Checkouts interface {
 	List() []evidence.Checkout
 	Known() []evidence.Checkout
 	Locate(id string) (evidence.Checkout, bool)
+	// Heard drops what List kept that an event may have made old, and
+	// tells what that is.
+	Heard(e evidence.Event) Stale
 }
 
 // Service is safe for concurrent use once its optional fields are set.

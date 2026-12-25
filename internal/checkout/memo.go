@@ -22,10 +22,11 @@ type Cache struct {
 }
 
 type entry struct {
-	done chan struct{}
-	at   time.Time
-	val  any
-	err  error
+	owner owner
+	done  chan struct{}
+	at    time.Time
+	val   any
+	err   error
 }
 
 // NewCache returns a cache that keeps answers for ttl, by the time now tells.
@@ -34,8 +35,8 @@ func NewCache(now func() time.Time, ttl time.Duration) *Cache {
 }
 
 // Do returns fn's answer for key: a kept one younger than the time to
-// live, the one being read now, or a new one.
-func (c *Cache) Do(key string, fn func() (any, error)) (any, error) {
+// live, the one being read now, or a new one. The answer tells o's state.
+func (c *Cache) Do(o owner, key string, fn func() (any, error)) (any, error) {
 	c.mu.Lock()
 	if e, ok := c.entries[key]; ok {
 		select {
@@ -51,7 +52,7 @@ func (c *Cache) Do(key string, fn func() (any, error)) (any, error) {
 		}
 	}
 	c.sweep()
-	e := &entry{done: make(chan struct{}), err: ErrPanicked}
+	e := &entry{owner: o, done: make(chan struct{}), err: ErrPanicked}
 	c.entries[key] = e
 	c.mu.Unlock()
 
@@ -92,11 +93,16 @@ func (c *Cache) sweep() {
 	}
 }
 
-// Forget drops every answer, also those being read: a read under way began
-// before the change Forget is told of, so later callers read again and its
-// answer is not kept. It still finishes for the callers already waiting.
-func (c *Cache) Forget() {
+// Forget drops the answers stale covers, also those being read: a read
+// under way began before the change Forget is told of, so later callers read
+// again and its answer is not kept. It still finishes for the callers
+// already waiting.
+func (c *Cache) Forget(stale Stale) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	clear(c.entries)
+	for key, e := range c.entries {
+		if stale.covers(e.owner) {
+			delete(c.entries, key)
+		}
+	}
 }

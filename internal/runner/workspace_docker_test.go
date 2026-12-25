@@ -68,7 +68,7 @@ func TestWorkspaceRun(t *testing.T) {
 	writeRepoFile(t, repo, ".redpact/settings.json", settings)
 
 	st := store.New(home)
-	tests := Service{
+	tests := Tester{
 		Worktree: git.CLI{},
 		Files:    store.FS{},
 		Executor: proc.Shell{},

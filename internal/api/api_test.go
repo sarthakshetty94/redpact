@@ -324,8 +324,8 @@ func TestHealthAndShutdown(t *testing.T) {
 }
 
 // A checkout's runs collection creates a run in its worktree from names, a
-// scope and the environment `redpact test` sends; an empty body runs the
-// whole default list. Retesting is the checkout's own custom method.
+// scope and the environment `redpact test` sends, and refuses a request that
+// names no scope. Retesting is the checkout's own custom method.
 func TestCheckoutRuns(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -337,8 +337,8 @@ func TestCheckoutRuns(t *testing.T) {
 		wantRetested  string
 		wantSubmitted *runner.RecordRequest
 	}{
-		{name: "an empty object runs the default list", body: `{}`, wantCode: 202, wantSubmitted: &runner.RecordRequest{Dir: "/wt/a", Scope: config.ScopeFull}},
-		{name: "no body runs the default list", body: ``, wantCode: 202, wantSubmitted: &runner.RecordRequest{Dir: "/wt/a", Scope: config.ScopeFull}},
+		{name: "an empty object", body: `{}`, wantCode: 400, wantErr: "invalid_request"},
+		{name: "no body", body: ``, wantCode: 400, wantErr: "invalid_request"},
 		{name: "retest", path: "/api/v1/checkouts/aaaaaaaaaaaa:retest", body: `{}`, wantCode: 202, wantRetested: "aaaaaaaaaaaa"},
 		{name: "retest without a body", path: "/api/v1/checkouts/aaaaaaaaaaaa:retest", body: ``, wantCode: 202, wantRetested: "aaaaaaaaaaaa"},
 		{
@@ -346,9 +346,8 @@ func TestCheckoutRuns(t *testing.T) {
 			wantSubmitted: &runner.RecordRequest{Dir: "/wt/a", Names: []string{"unit"}, Scope: config.ScopeChange, Env: []string{"PATH=/bin"}},
 		},
 		{name: "a scope alone", body: `{"scope": "full"}`, wantCode: 202, wantSubmitted: &runner.RecordRequest{Dir: "/wt/a", Scope: config.ScopeFull}},
-		// Clients from before scopes asked for the whole default list.
-		{name: "names without a scope", body: `{"names": ["unit"]}`, wantCode: 202, wantSubmitted: &runner.RecordRequest{Dir: "/wt/a", Names: []string{"unit"}, Scope: config.ScopeFull}},
-		{name: "env alone is not a retest", body: `{"env": ["A=1"]}`, wantCode: 202, wantSubmitted: &runner.RecordRequest{Dir: "/wt/a", Scope: config.ScopeFull, Env: []string{"A=1"}}},
+		{name: "names without a scope", body: `{"names": ["unit"]}`, wantCode: 400, wantErr: "invalid_request"},
+		{name: "env without a scope is not a retest", body: `{"env": ["A=1"]}`, wantCode: 400, wantErr: "invalid_request"},
 		{name: "bad json", body: `{`, wantCode: 400, wantErr: "invalid_request"},
 		{name: "unknown scope", body: `{"scope": "named"}`, wantCode: 400, wantErr: "invalid_request"},
 		{name: "settings problem", body: `{"scope": "change"}`, err: &runner.Error{Code: runner.SettingsInvalid, Err: errors.New("bad")}, wantCode: 422, wantErr: "settings_invalid"},

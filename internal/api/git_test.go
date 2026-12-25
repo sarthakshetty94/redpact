@@ -103,8 +103,8 @@ func TestImageEndpoint(t *testing.T) {
 func TestReveal(t *testing.T) {
 	s := newServer(t, nil)
 	resp := s.do(t, "POST", "/api/v1/checkouts/aaaaaaaaaaaa:reveal", `{"path":"/etc"}`, nil)
-	if body := readBody(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(body, `"path":"/wt/a"`) || s.revealed != "/wt/a" {
-		t.Fatalf("reveal = %d %s, revealed %q; want 200 and /wt/a", resp.StatusCode, body, s.revealed)
+	if body := readBody(t, resp); resp.StatusCode != http.StatusOK || strings.TrimSpace(body) != `{}` || s.revealed != "/wt/a" {
+		t.Fatalf("reveal = %d %s, revealed %q; want 200, an empty object and /wt/a", resp.StatusCode, body, s.revealed)
 	}
 	resp = s.do(t, "POST", "/api/v1/checkouts/bbbbbbbbbbbb:reveal", `{}`, nil)
 	if body := readBody(t, resp); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, `"not_found"`) {

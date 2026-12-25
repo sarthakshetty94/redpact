@@ -436,7 +436,7 @@ func (h *handler) signInCode(w http.ResponseWriter, r *http.Request) {
 	}
 	h.codes[code] = expires
 	h.mu.Unlock()
-	writeJSON(w, http.StatusCreated, map[string]any{"code": code, "expiresAt": expires.UTC()})
+	writeJSON(w, http.StatusCreated, map[string]string{"code": code})
 }
 
 // useCode reports whether code is a live sign-in code, and spends it.
@@ -531,19 +531,14 @@ func (h *handler) reveal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"path": c.Path})
+	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// events streams server-sent events. A Last-Event-ID header (or the
-// lastEventId query parameter) replays the kept events after that id;
-// without it only new events are sent.
+// events streams server-sent events. A Last-Event-ID header replays the
+// kept events after that id; without it only new events are sent.
 func (h *handler) events(w http.ResponseWriter, r *http.Request) {
 	after, replay := 0, false
-	last := r.Header.Get("Last-Event-ID")
-	if last == "" {
-		last = r.URL.Query().Get("lastEventId")
-	}
-	if last != "" {
+	if last := r.Header.Get("Last-Event-ID"); last != "" {
 		n, err := strconv.Atoi(last)
 		if err != nil || n < 0 {
 			writeError(w, http.StatusBadRequest, "invalid_request", "Last-Event-ID must be a number")

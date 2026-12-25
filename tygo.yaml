@@ -71,8 +71,6 @@ packages:
     enum_style: union
     fallback_type: unknown
     include_files: [commits.go]
-    frontmatter: |
-      import type * as evidence from "./evidence";
   - path: github.com/wo658/redpact/internal/config
     output_path: web/src/api/generated/config.ts
     enum_style: union

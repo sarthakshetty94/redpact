@@ -150,7 +150,7 @@ func projectsOf(all []evidence.Checkout, lists []listed) []Project {
 	owners := ownersOf(lists)
 	projects := []Project{}
 	for _, l := range lists {
-		p := Project{ID: l.list.Name, Name: l.list.Name, Listed: true, RepoIDs: []string{}, Repos: []ProjectRepo{}}
+		p := Project{ID: l.list.Name, Name: l.list.Name, Listed: true, Repos: []ProjectRepo{}}
 		names := make([]string, 0, len(l.roots))
 		for name := range l.roots {
 			names = append(names, name)
@@ -166,9 +166,7 @@ func projectsOf(all []evidence.Checkout, lists []listed) []Project {
 				r.ID, r.Known = k.ID, true
 			}
 			p.Repos = append(p.Repos, r)
-			p.RepoIDs = append(p.RepoIDs, r.ID)
 		}
-		p.StackRepoID = stackRepo(p.Repos)
 		projects = append(projects, p)
 	}
 	for _, path := range order {
@@ -176,23 +174,9 @@ func projectsOf(all []evidence.Checkout, lists []listed) []Project {
 			continue
 		}
 		r := known[path]
-		projects = append(projects, Project{ID: r.ID, Name: r.Name, StackRepoID: r.ID, RepoIDs: []string{r.ID}, Repos: []ProjectRepo{r}})
+		projects = append(projects, Project{ID: r.ID, Name: r.Name, Repos: []ProjectRepo{r}})
 	}
 	return projects
-}
-
-// stackRepo picks the repository the web opens for a project: the first
-// known one, since only known repositories can be read.
-func stackRepo(repos []ProjectRepo) string {
-	for _, r := range repos {
-		if r.Known {
-			return r.ID
-		}
-	}
-	if len(repos) > 0 {
-		return repos[0].ID
-	}
-	return ""
 }
 
 // Stack returns a project's services and the instances of them running

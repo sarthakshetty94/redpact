@@ -12,8 +12,6 @@ const branch = "run-worktree-app-in-container";
 const tree = { checkoutId: "c1", repoId: "r1", repo: "demo", branch, title: "" } as Tree;
 const graph = {
   repoId: "r1",
-  repo: "demo",
-  base: "main",
   branches: [{ name: branch, sha: "a1" }],
   commits: [{ sha: "a1", parents: [], message: "feat: start", author: "A", at: "2026-12-24T00:00:00Z" }],
   truncated: false,

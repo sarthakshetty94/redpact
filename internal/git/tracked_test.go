@@ -41,7 +41,6 @@ type branchReads struct {
 	Worktrees any
 	Ahead     int
 	Behind    int
-	Log       any
 	Files     any
 	Resolved  string
 	Errors    []string
@@ -54,7 +53,7 @@ type branchReader interface {
 	Resolve(ctx context.Context, dir, rev string) (string, error)
 }
 
-func readBranches(g branchReader, worktrees func() (any, error), log, files func() (any, error), repo, wt string) branchReads {
+func readBranches(g branchReader, worktrees, files func() (any, error), repo, wt string) branchReads {
 	ctx := context.Background()
 	var r branchReads
 	note := func(err error) {
@@ -69,8 +68,6 @@ func readBranches(g branchReader, worktrees func() (any, error), log, files func
 	note(err)
 	r.Ahead, r.Behind, err = g.Divergence(ctx, wt, "main")
 	note(err)
-	r.Log, err = log()
-	note(err)
 	r.Files, err = files()
 	note(err)
 	r.Resolved, err = g.Resolve(ctx, repo, "main^{commit}")
@@ -82,7 +79,6 @@ func trackedReads(tr *Tracked, repo, wt string) branchReads {
 	ctx := context.Background()
 	return readBranches(tr,
 		func() (any, error) { return tr.Worktrees(ctx, repo) },
-		func() (any, error) { return tr.Log(ctx, wt, "main", 50) },
 		func() (any, error) { return tr.BranchFiles(ctx, wt, "main", 50) },
 		repo, wt)
 }
@@ -92,7 +88,6 @@ func cliReads(repo, wt string) branchReads {
 	c := CLI{}
 	return readBranches(c,
 		func() (any, error) { return c.Worktrees(ctx, repo) },
-		func() (any, error) { return c.Log(ctx, wt, "main", 50) },
 		func() (any, error) { return c.BranchFiles(ctx, wt, "main", 50) },
 		repo, wt)
 }

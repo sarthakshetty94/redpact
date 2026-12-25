@@ -1,7 +1,6 @@
 package checkout
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -32,7 +31,7 @@ func TestWorkReadsCheckoutsAtOnce(t *testing.T) {
 		all     = make(chan struct{})
 		alone   bool
 	)
-	git.onLog = func(string) {
+	git.onWorking = func(string) {
 		mu.Lock()
 		arrived++
 		if arrived == n {
@@ -48,15 +47,12 @@ func TestWorkReadsCheckoutsAtOnce(t *testing.T) {
 		}
 	}
 
-	b, err := s.Work(context.Background(), "r1")
-	if err != nil {
-		t.Fatal(err)
-	}
+	items, _ := board(t, s, "r1")
 	if alone {
-		t.Fatal("a checkout's log was read alone, want the checkouts read at once")
+		t.Fatal("a checkout was read alone, want the checkouts read at once")
 	}
 	var got []string
-	for _, it := range b.Items {
+	for _, it := range items {
 		got = append(got, it.CheckoutID)
 	}
 	if len(got) != n || got[0] != "a" || got[1] != "b" || got[2] != "c" {
@@ -102,15 +98,11 @@ func TestCacheBoardSharesReads(t *testing.T) {
 			s.Now = clock.Now
 			s.CacheBoard(2 * time.Second)
 
-			if _, err := s.Work(context.Background(), "r1"); err != nil {
-				t.Fatal(err)
-			}
+			board(t, s, "r1")
 			tc.then(s, clock)
-			if _, err := s.Work(context.Background(), "r1"); err != nil {
-				t.Fatal(err)
-			}
-			if got := git.logs(); got != tc.reads {
-				t.Fatalf("logs read %d times, want %d", got, tc.reads)
+			board(t, s, "r1")
+			if got := git.reads(); got != tc.reads {
+				t.Fatalf("checkouts read %d times, want %d", got, tc.reads)
 			}
 		})
 	}
@@ -120,30 +112,18 @@ func TestCacheBoardSharesReads(t *testing.T) {
 func TestWorkReadsAfreshByDefault(t *testing.T) {
 	s, git := boardService()
 	for range 2 {
-		if _, err := s.Work(context.Background(), "r1"); err != nil {
-			t.Fatal(err)
-		}
+		board(t, s, "r1")
 	}
-	if got := git.logs(); got != 6 {
-		t.Fatalf("logs read %d times, want 6", got)
+	if got := git.reads(); got != 6 {
+		t.Fatalf("checkouts read %d times, want 6", got)
 	}
 }
 
-func TestWorkAndGraphUseOneCheckoutSnapshot(t *testing.T) {
-	for _, route := range []string{"work", "graph"} {
-		t.Run(route, func(t *testing.T) {
-			s, _ := boardService()
-			checkouts := &countingCheckouts{fakeCheckouts: s.checkouts.(fakeCheckouts)}
-			s.checkouts = checkouts
-			var err error
-			if route == "work" {
-				_, err = s.Work(t.Context(), "r1")
-			} else {
-				_, err = s.Graph(t.Context(), "r1")
-			}
-			if err != nil || checkouts.lists != 1 {
-				t.Fatalf("lists = %d, error = %v; want one list", checkouts.lists, err)
-			}
-		})
+func TestGraphListsCheckoutsOnce(t *testing.T) {
+	s, _ := boardService()
+	checkouts := &countingCheckouts{fakeCheckouts: s.checkouts.(fakeCheckouts)}
+	s.checkouts = checkouts
+	if _, err := s.Graph(t.Context(), "r1"); err != nil || checkouts.lists != 1 {
+		t.Fatalf("lists = %d, error = %v; want one list", checkouts.lists, err)
 	}
 }

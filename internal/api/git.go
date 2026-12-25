@@ -14,7 +14,6 @@ import (
 
 // Repos reads repositories and checkouts through Git.
 type Repos interface {
-	List(ctx context.Context) ([]checkout.Repo, error)
 	Graph(ctx context.Context, id string) (git.Graph, error)
 	CommitChanges(ctx context.Context, id, sha string) (git.Changes, error)
 	ResolutionChanges(ctx context.Context, id, sha string) (git.Changes, error)
@@ -28,7 +27,6 @@ type Repos interface {
 	Projects(ctx context.Context) ([]checkout.Project, error)
 	Stack(ctx context.Context, projectID string) (checkout.Stack, error)
 	Inbox(ctx context.Context, projectID string) (checkout.Inbox, error)
-	Work(ctx context.Context, repoID string) (checkout.Board, error)
 	Base(ctx context.Context, repoID string) (checkout.BaseChoice, error)
 	SetBase(ctx context.Context, repoID, branch string) (checkout.BaseChoice, error)
 }
@@ -44,25 +42,7 @@ func (h *handler) projectStack(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) projectInbox(w http.ResponseWriter, r *http.Request) {
-	scope := r.URL.Query().Get("scope")
-	if scope != "" && scope != "all" && scope != "unmerged" {
-		writeError(w, http.StatusBadRequest, "invalid_request", "unknown inbox scope")
-		return
-	}
 	v, err := h.Repos.Inbox(r.Context(), r.PathValue("project"))
-	if err == nil && scope == "unmerged" {
-		v = v.Unmerged()
-	}
-	writeGit(w, v, err)
-}
-
-func (h *handler) work(w http.ResponseWriter, r *http.Request) {
-	v, err := h.Repos.Work(r.Context(), r.PathValue("repo"))
-	writeGit(w, v, err)
-}
-
-func (h *handler) listRepos(w http.ResponseWriter, r *http.Request) {
-	v, err := h.Repos.List(r.Context())
 	writeGit(w, v, err)
 }
 

@@ -324,7 +324,7 @@ func (s *Service) change(ctx context.Context, c evidence.Checkout, needsSource b
 		return View{}, err
 	}
 	if s.deps.Events != nil {
-		s.deps.Events.Publish(evidence.Event{Type: evidence.ReportUpdated, At: at, ReportID: c.ID, CheckoutID: c.ID})
+		s.deps.Events.Publish(evidence.Event{Type: evidence.ReportUpdated, At: at, CheckoutID: c.ID})
 	}
 	if r.Version != previousVersion && r.Snapshot != nil {
 		return NewView(c.ID, r, now, *r.Snapshot), nil

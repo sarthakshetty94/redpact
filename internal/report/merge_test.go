@@ -92,7 +92,7 @@ func TestRequestRefusals(t *testing.T) {
 			if after := h.delivery(mergeID); !reflect.DeepEqual(after, before) {
 				t.Fatalf("a refused request changed the delivery to %+v", after)
 			}
-			if got := h.events.states(mergeID); len(got) != 0 {
+			if got := h.states(t, mergeID); len(got) != 0 {
 				t.Fatalf("events = %v, want none", got)
 			}
 			if len(h.git.did("merge")) != 0 {
@@ -141,11 +141,11 @@ func TestDeliveryLands(t *testing.T) {
 	if got := h.git.did(""); !reflect.DeepEqual(got, wantCalls) {
 		t.Fatalf("git calls = %q\nwant        %q", got, wantCalls)
 	}
-	if got, want := h.events.states(mergeID), []string{"queued/merging", "merging/merging", "merged/merged"}; !reflect.DeepEqual(got, want) {
+	if got, want := h.states(t, mergeID), []string{"queued/merging", "merging/merging", "merged/merged"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("merge.state events = %v, want %v", got, want)
 	}
 	for _, e := range h.events.list {
-		if e.Type != evidence.MergeState || !e.At.Equal(mergeT0) || e.Delivery == nil || e.Delivery.Conflicts == nil {
+		if e.Type != evidence.MergeState || !e.At.Equal(mergeT0) {
 			t.Fatalf("event = %+v", e)
 		}
 	}
@@ -322,7 +322,7 @@ func TestDeliveryOutcomes(t *testing.T) {
 				}
 				// The code the agent wrote is tested: the run shows as its own step.
 				want := []string{"queued/merging", "merging/merging", "resolving/merging", "resolving/merging", "merging/merging", "merging/merging", "merged/merged"}
-				if got := h.events.states(mergeID); !reflect.DeepEqual(got, want) {
+				if got := h.states(t, mergeID); !reflect.DeepEqual(got, want) {
 					t.Fatalf("merge.state events = %v, want %v", got, want)
 				}
 			},
@@ -417,7 +417,7 @@ func TestDeliveryOutcomes(t *testing.T) {
 			if got := h.git.branch("main"); got != tt.wantMain {
 				t.Fatalf("main at %s, want %s", got, tt.wantMain)
 			}
-			states := h.events.states(mergeID)
+			states := h.states(t, mergeID)
 			if last := states[len(states)-1]; last != string(tt.wantState)+"/"+string(tt.wantReport) {
 				t.Fatalf("last merge.state = %s (all %v)", last, states)
 			}
@@ -744,7 +744,7 @@ func TestMergedCodeIsTested(t *testing.T) {
 				if d.AgentID != "agent-1" || d.RunID != "run-2" || !strings.Contains(d.Detail, "internal/report_test.go") {
 					t.Fatalf("delivery = %+v, want the agent, the second run and the changed path", d)
 				}
-				if got := h.events.states(mergeID); !slices.Contains(got, "resolving/merging") {
+				if got := h.states(t, mergeID); !slices.Contains(got, "resolving/merging") {
 					t.Fatalf("merge.state events = %v, want resolving", got)
 				}
 			},

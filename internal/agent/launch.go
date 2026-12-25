@@ -207,7 +207,7 @@ func (s *Launcher) Start(ctx context.Context, req Request) (evidence.AgentRecord
 		s.running = map[string]runningAgent{}
 	}
 	s.running[req.Checkout] = runningAgent{id: rec.ID, cancel: cancel}
-	s.publish(evidence.AgentStarted, rec, nil)
+	s.publish(evidence.AgentStarted, rec)
 	env := Env(s.Env, req.Spec.Harness, token)
 	done := make(chan evidence.AgentRecord, 1)
 	go func() {
@@ -230,8 +230,8 @@ func (s *Launcher) run(
 		if requestChanges != nil && rec.Role == evidence.RoleAsk {
 			decision = lastReview(line, decision)
 		}
-		if items := fold.next(Items(line)); len(items) > 0 {
-			s.publish(evidence.AgentOutput, rec, items)
+		if len(fold.next(Items(line))) > 0 {
+			s.publish(evidence.AgentOutput, rec)
 		}
 	}}
 	code, started, _ := s.Exec.Exec(ctx, cmd, env, strings.NewReader(prompt), io.MultiWriter(log, tail, lines))
@@ -260,21 +260,16 @@ func (s *Launcher) run(
 	// A record that cannot be saved still reaches the caller, which has the
 	// worktree to check either way.
 	_ = s.Store.SaveAgent(rec)
-	s.publish(evidence.AgentFinished, rec, nil)
+	s.publish(evidence.AgentFinished, rec)
 	return rec
 }
 
-// publish announces an agent event; the record goes with a start or an
-// end, the items with output.
-func (s *Launcher) publish(t evidence.EventType, rec evidence.AgentRecord, items []evidence.AgentItem) {
+// publish announces an agent event; readers fetch what the agent said.
+func (s *Launcher) publish(t evidence.EventType, rec evidence.AgentRecord) {
 	if s.Events == nil {
 		return
 	}
-	e := evidence.Event{Type: t, At: s.Clock.Now(), CheckoutID: rec.Checkout, AgentID: rec.ID, Items: items}
-	if t != evidence.AgentOutput {
-		e.Agent = &rec
-	}
-	s.Events.Publish(e)
+	s.Events.Publish(evidence.Event{Type: t, At: s.Clock.Now(), CheckoutID: rec.Checkout, AgentID: rec.ID})
 }
 
 // Cancel stops the agent running for checkout and reports whether there was

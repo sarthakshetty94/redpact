@@ -8,7 +8,7 @@ import (
 
 // The repository, project and stack views. They describe what Redpact knows
 // about repositories and their services, not Git history, so they live with
-// the board rather than with the Git-shaped types in history.
+// the board rather than with the types in git.
 
 // Repo is a repository Redpact knows through one of its checkouts.
 type Repo struct {

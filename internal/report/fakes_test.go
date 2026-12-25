@@ -226,7 +226,7 @@ func (f *fakeMergeReports) Delivering() ([]string, error) {
 	return ids, nil
 }
 
-// openRequests returns the open change requests of a checkout.
+// requests returns the open change requests of a checkout.
 func (f *fakeMergeReports) requests(id string) []ChangeRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()

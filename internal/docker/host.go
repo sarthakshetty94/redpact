@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func FromOS() Env {
 }
 
 // TLS names the folder holding ca.pem, cert.pem and key.pem, as the Docker
-// CLI's DOCKER_CERT_PATH does.
+// CLI's DOCKER_CERT_PATH and the folder of a context's certificates do.
 type TLS struct {
 	Dir    string
 	Verify bool
@@ -47,7 +48,9 @@ type TLS struct {
 // Candidate is one place a Docker engine may listen. Problem is set when the
 // place could not be worked out, for example a context with no metadata.
 type Candidate struct {
-	Source  string
+	Source string
+	// Context is the docker context that names the host, if one does.
+	Context string
 	Host    string
 	TLS     *TLS
 	Problem string
@@ -55,9 +58,10 @@ type Candidate struct {
 
 // Host is the Docker engine Find picked.
 type Host struct {
-	Source string
-	Addr   string // unix:///path or tcp://host:port
-	TLS    *TLS
+	Source  string
+	Context string // the docker context that names Addr, if one does
+	Addr    string // unix:///path, tcp://host:port or ssh://host
+	TLS     *TLS
 }
 
 // PortHost is where published container ports are reached: the engine's
@@ -96,15 +100,10 @@ func Candidates(env Env) []Candidate {
 		out = append(out, c)
 	}
 
-	configDir := env.Getenv("DOCKER_CONFIG")
-	if configDir == "" && env.Home != "" {
-		configDir = filepath.Join(env.Home, ".docker")
-	}
-
 	if h := env.Getenv("DOCKER_HOST"); h != "" {
-		add(Candidate{Source: "DOCKER_HOST", Host: h, TLS: tlsFromEnv(env, configDir)})
+		add(Candidate{Source: "DOCKER_HOST", Host: h, TLS: tlsFromEnv(env, h)})
 	}
-	if c, ok := fromContext(env, configDir); ok {
+	if c, ok := fromContext(env, configDir(env)); ok {
 		add(c)
 	}
 
@@ -135,16 +134,24 @@ func Candidates(env Env) []Candidate {
 	return out
 }
 
-// tlsFromEnv follows the Docker CLI: DOCKER_CERT_PATH or DOCKER_TLS_VERIFY
-// turns TLS on, and only DOCKER_TLS_VERIFY checks the server's certificate.
-func tlsFromEnv(env Env, configDir string) *TLS {
-	dir := env.Getenv("DOCKER_CERT_PATH")
+func configDir(env Env) string {
+	if dir := env.Getenv("DOCKER_CONFIG"); dir != "" || env.Home == "" {
+		return dir
+	}
+	return filepath.Join(env.Home, ".docker")
+}
+
+// tlsFromEnv follows the Docker CLI: DOCKER_TLS or DOCKER_TLS_VERIFY turns
+// TLS on for a TCP host, only DOCKER_TLS_VERIFY checks the server's
+// certificate, and DOCKER_CERT_PATH alone does neither.
+func tlsFromEnv(env Env, host string) *TLS {
 	verify := env.Getenv("DOCKER_TLS_VERIFY") != ""
-	if dir == "" && !verify {
+	if (!verify && env.Getenv("DOCKER_TLS") == "") || !strings.HasPrefix(host, "tcp://") {
 		return nil
 	}
+	dir := env.Getenv("DOCKER_CERT_PATH")
 	if dir == "" {
-		dir = configDir
+		dir = configDir(env)
 	}
 	return &TLS{Dir: dir, Verify: verify}
 }
@@ -176,11 +183,13 @@ func fromContext(env Env, configDir string) (Candidate, bool) {
 
 	source := fmt.Sprintf("context %q", name)
 	sum := sha256.Sum256([]byte(name))
-	path := filepath.Join(configDir, "contexts", "meta", hex.EncodeToString(sum[:]), "meta.json")
+	id := hex.EncodeToString(sum[:])
+	path := filepath.Join(configDir, "contexts", "meta", id, "meta.json")
 	var meta struct {
 		Endpoints struct {
 			Docker struct {
-				Host string `json:"Host"`
+				Host          string `json:"Host"`
+				SkipTLSVerify bool   `json:"SkipTLSVerify"`
 			} `json:"docker"`
 		} `json:"Endpoints"`
 	}
@@ -193,7 +202,21 @@ func fromContext(env Env, configDir string) (Candidate, bool) {
 	if meta.Endpoints.Docker.Host == "" {
 		return Candidate{Source: source, Problem: "this context has no Docker endpoint"}, true
 	}
-	return Candidate{Source: source, Host: meta.Endpoints.Docker.Host}, true
+	c := Candidate{Source: source, Context: name, Host: meta.Endpoints.Docker.Host}
+	skip := meta.Endpoints.Docker.SkipTLSVerify
+	certs := filepath.Join(configDir, "contexts", "tls", id, "docker")
+	if strings.HasPrefix(c.Host, "tcp://") && (skip || hasCerts(env, certs)) {
+		c.TLS = &TLS{Dir: certs, Verify: !skip}
+	}
+	return c, true
+}
+
+// hasCerts reports whether dir holds any file that makes a context use TLS.
+func hasCerts(env Env, dir string) bool {
+	return slices.ContainsFunc([]string{"ca.pem", "cert.pem", "key.pem"}, func(name string) bool {
+		_, err := env.ReadFile(filepath.Join(dir, name))
+		return err == nil
+	})
 }
 
 func readJSON(env Env, path string, v any) error {
@@ -202,6 +225,18 @@ func readJSON(env Env, path string, v any) error {
 		return err
 	}
 	return json.Unmarshal(data, v)
+}
+
+// places are the candidates Find tries.
+func places(env Env, override string) []Candidate {
+	if override != "" {
+		return []Candidate{{Source: "setting docker.host", Host: override, TLS: tlsFromEnv(env, override)}}
+	}
+	return Candidates(env)
+}
+
+func (c Candidate) host() Host {
+	return Host{Source: c.Source, Context: c.Context, Addr: c.Host, TLS: c.TLS}
 }
 
 // Attempt is one candidate Find tried and why it was passed over.
@@ -235,19 +270,16 @@ func (e *UnavailableError) Error() string {
 const pingTimeout = 3 * time.Second
 
 // Find returns the first candidate whose engine answers ping. A non-empty
-// override, from Redpact's settings, is the only host tried.
+// override, from Redpact's settings, is the only host tried; like one given
+// to the Docker CLI, it takes its TLS from the environment.
 func Find(ctx context.Context, env Env, override string, ping func(context.Context, Host) error) (Host, error) {
-	candidates := Candidates(env)
-	if override != "" {
-		candidates = []Candidate{{Source: "setting docker.host", Host: override}}
-	}
 	var tried []Attempt
-	for _, c := range candidates {
+	for _, c := range places(env, override) {
 		if c.Problem != "" {
 			tried = append(tried, Attempt{Source: c.Source, Err: c.Problem})
 			continue
 		}
-		h := Host{Source: c.Source, Addr: c.Host, TLS: c.TLS}
+		h := c.host()
 		pctx, cancel := context.WithTimeout(ctx, pingTimeout)
 		err := ping(pctx, h)
 		cancel()

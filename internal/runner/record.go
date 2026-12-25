@@ -21,7 +21,10 @@ type RecordWorktree interface {
 // BaseRunner runs commands on the base branch of a worktree's repository.
 type BaseRunner interface {
 	Ref(ctx context.Context, root string) (Ref, error)
-	Run(ctx context.Context, ref Ref, defs []config.Def, env []string, obs Observer) ([]TestRun, error)
+	// Run runs defs on ref's commit. contained says whether they ran in a
+	// workspace container in the worktree; the error is set when the base
+	// branch cannot run them in the same kind of place.
+	Run(ctx context.Context, ref Ref, defs []config.Def, contained bool, env []string, obs Observer) ([]TestRun, error)
 	// Conflicts lists the paths that conflict when the worktree's HEAD is
 	// merged into ref; none when there is nothing to merge into.
 	Conflicts(ctx context.Context, root string, ref Ref) ([]string, error)
@@ -42,9 +45,10 @@ type Store interface {
 	SaveChanged(id string, files []string) (string, error)
 }
 
-// Recorder records runs. Every field is required.
+// Recorder records runs. Every field is required but Events, Base, Records
+// and Finished.
 type Recorder struct {
-	Runner   Service
+	Runner   Tester
 	Worktree RecordWorktree
 	Store    Store
 	Clock    evidence.Clock
@@ -225,7 +229,7 @@ func (s Recorder) execute(ctx context.Context, run evidence.Run, plan Plan, env 
 	if sc == "" {
 		sc = config.ScopeFull
 	}
-	tests := s.Runner.Run(ctx, plan.Root, plan.Tests, env, Vars(sc, plan.MergeBase, changedFiles), rec)
+	tests := s.Runner.RunIn(ctx, plan.Root, plan.Tests, plan.Workspace, env, Vars(sc, plan.MergeBase, changedFiles), rec)
 
 	// The end state is read even after a cancel, so use a fresh context.
 	end, endErr := s.source(context.WithoutCancel(ctx), plan.Root)
@@ -247,7 +251,7 @@ func (s Recorder) execute(ctx context.Context, run evidence.Run, plan Plan, env 
 		c.tree = end.Tree
 	}
 	if !changed && run.Status == evidence.StatusFinished {
-		warning := s.compare(ctx, &c, plan.Tests, tests, env, rec)
+		warning := s.compare(ctx, &c, plan, tests, env, rec)
 		if warning != "" {
 			run.Warnings = append(run.Warnings, warning)
 		}
@@ -327,11 +331,11 @@ type comparison struct {
 // this branch's changes, so on the base branch it would not run the same
 // cases. It returns a warning when the comparison could
 // not be made.
-func (s Recorder) compare(ctx context.Context, c *comparison, defs []config.Def, runs []TestRun, env []string, rec *recorder) string {
+func (s Recorder) compare(ctx context.Context, c *comparison, plan Plan, runs []TestRun, env []string, rec *recorder) string {
 	var failed []config.Def
 	for i, tr := range runs {
-		if tr.Status == Failed && i < len(defs) && !defs[i].Narrowed {
-			failed = append(failed, defs[i])
+		if tr.Status == Failed && i < len(plan.Tests) && !plan.Tests[i].Narrowed {
+			failed = append(failed, plan.Tests[i])
 		}
 	}
 	if len(failed) == 0 || s.Base == nil || c.ref.Commit == "" {
@@ -346,7 +350,7 @@ func (s Recorder) compare(ctx context.Context, c *comparison, defs []config.Def,
 		}
 		return ""
 	}
-	base, err := s.Base.Run(ctx, c.ref, failed, env, baseObserver{rec})
+	base, err := s.Base.Run(ctx, c.ref, failed, plan.Workspace != nil, env, baseObserver{rec})
 	if err != nil {
 		return fmt.Sprintf("cannot compare failures with %s: %v", c.ref.Branch, err)
 	}

@@ -72,9 +72,17 @@ func (d Docker) StartIdle(ctx context.Context, spec IdleSpec) (string, error) {
 		args = append(args, "--mount", "type=volume,source="+vol+",target="+spec.Volumes[vol])
 	}
 	if spec.Docker {
-		args = append(args, "--mount", "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock")
+		sock, err := d.socket(ctx)
+		if err != nil {
+			return "", err
+		}
+		args = append(args, "--mount", "type=bind,source="+sock+",target=/var/run/docker.sock")
 	}
-	args = append(args, d.publish(spec.Ports)...)
+	publish, err := d.publish(ctx, spec.Ports)
+	if err != nil {
+		return "", err
+	}
+	args = append(args, publish...)
 	args = append(args, "--", spec.Image, "-c", idle)
 	out, err := d.run(ctx, args...)
 	if err != nil {
@@ -100,10 +108,13 @@ func (d Docker) ExecShell(ctx context.Context, id, dir string, env []string, lin
 		}
 		return -1, fmt.Errorf("the workspace container is not running: %w", err)
 	}
-	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", "-w", dir, id, "sh", "-c", `eval "$(cat)"`, "sh", line)
+	cmd, err := d.command(ctx, "exec", "-i", "-w", dir, id, "sh", "-c", `eval "$(cat)"`, "sh", line)
+	if err != nil {
+		return -1, err
+	}
 	cmd.Stdin = strings.NewReader(launch(env))
 	cmd.Stdout, cmd.Stderr = out, out
-	err := cmd.Run()
+	err = cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && ctx.Err() == nil {
 		// docker exits non-zero itself when the container went away.
@@ -156,7 +167,7 @@ func (d Docker) CopyOut(ctx context.Context, id, dir, glob, into string) error {
 		target = glob
 	}
 	var stdout bytes.Buffer
-	if _, err := stream(ctx, nil, &stdout, "exec", id, "sh", "-c", script, "sh", dir, target); err != nil {
+	if _, err := d.stream(ctx, nil, &stdout, "exec", id, "sh", "-c", script, "sh", dir, target); err != nil {
 		return err
 	}
 	if stdout.Len() == 0 {
@@ -222,7 +233,9 @@ func (d Docker) ContainerIDs(ctx context.Context, labels map[string]string) ([]s
 }
 
 // Volume is the workspace volume as the container id mounts it.
-func (Docker) Volume(id, dir string) Workspace { return Workspace{ID: id, Dir: dir} }
+func (d Docker) Volume(id, dir string) Workspace {
+	return Workspace{ID: id, Dir: dir, Docker: d}
+}
 
 // staticPrefix is the leading part of a glob without wildcards.
 func staticPrefix(glob string) string {
@@ -246,8 +259,11 @@ func labelArgs(labels map[string]string) []string {
 
 // stream runs docker with stdin and stdout of the caller's; Docker.run is
 // for the calls a test may replace.
-func stream(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "docker", args...)
+func (d Docker) stream(ctx context.Context, stdin io.Reader, stdout io.Writer, args ...string) ([]byte, error) {
+	cmd, err := d.command(ctx, args...)
+	if err != nil {
+		return nil, commandError(args, nil, err)
+	}
 	cmd.Stdin = stdin
 	var buf, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &stderr

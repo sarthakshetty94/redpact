@@ -44,10 +44,10 @@ func (r *Registry) WatchGit(ctx context.Context, bus evidence.Publisher, warn io
 	}
 }
 
-// changeEvent is the event for a change: of one checkout, or of every
-// checkout of a repository when no worktree is named.
+// changeEvent is the event for a change in a repository: of one checkout, or
+// of every one when no worktree is named.
 func changeEvent(c git.StateChange, at time.Time) evidence.Event {
-	e := evidence.Event{Type: evidence.CheckoutChanged, At: at}
+	e := evidence.Event{Type: evidence.CheckoutChanged, At: at, RepoID: evidence.RepoID(c.Repo)}
 	if c.Worktree != "" {
 		e.CheckoutID = evidence.CheckoutID(c.Worktree)
 	}

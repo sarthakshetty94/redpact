@@ -30,7 +30,8 @@ const (
 	DiagramUpdated EventType = "diagram.updated"
 	// CheckoutChanged: git state of a checkout moved outside a run, such
 	// as a commit, a branch switch or staged files; CheckoutID names it,
-	// or none when a shared ref moved for a whole repository.
+	// or none when a shared ref moved for a whole repository. RepoID names
+	// the repository; without one, any may have changed.
 	CheckoutChanged EventType = "checkout.changed"
 )
 
@@ -42,6 +43,7 @@ type Event struct {
 	RunID      string    `json:"runId,omitempty"`
 	ReportID   string    `json:"reportId,omitempty"`
 	ProjectID  string    `json:"projectId,omitempty"`
+	RepoID     string    `json:"repoId,omitempty"`
 	CheckoutID string    `json:"checkoutId,omitempty"`
 	Test       string    `json:"test,omitempty"`
 	Command    string    `json:"command,omitempty"`
@@ -59,8 +61,8 @@ type Event struct {
 	Items   []AgentItem  `json:"items,omitempty"`
 }
 
-// Checkout is one worktree Redpact has run tests in. Fields later
-// milestones fill are null until then.
+// Checkout is one worktree of a repository Redpact has run tests in. A null
+// field has no answer now, such as the verdict before the first run.
 type Checkout struct {
 	ID string `json:"id"`
 	// ProjectID is the project whose service list names the checkout's

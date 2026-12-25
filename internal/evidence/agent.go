@@ -86,7 +86,7 @@ const (
 // AgentItem is one thing an agent said or did, read from its output.
 type AgentItem struct {
 	Kind ItemKind `json:"kind"`
-	// Tool names the tool of a KindTool item.
+	// Tool names the tool of an ItemKindTool item.
 	Tool string `json:"tool,omitempty"`
 	// Text is the text, or for a tool the file, pattern or command it used.
 	Text string `json:"text,omitempty"`

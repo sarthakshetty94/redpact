@@ -276,7 +276,7 @@ func (noWorktree) Root(context.Context, string) (string, error) {
 
 // Without a runtime, the tests run here and the answer is the runtime's.
 func TestLocalTesterRefuses(t *testing.T) {
-	l := LocalTester{Recorder: runner.Recorder{Runner: runner.Service{Worktree: noWorktree{}}}}
+	l := LocalTester{Recorder: runner.Recorder{Runner: runner.Tester{Worktree: noWorktree{}}}}
 	out, err := l.Test(context.Background(), TestRequest{Dir: "/tmp"}, nil)
 	if err != nil {
 		t.Fatal(err)

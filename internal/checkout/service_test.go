@@ -274,6 +274,13 @@ type fakeCheckouts []evidence.Checkout
 
 func (f fakeCheckouts) List() []evidence.Checkout { return f }
 
+func (f fakeCheckouts) Heard(e evidence.Event) Stale {
+	return staleAfter(e, func(id string) string {
+		c, _ := f.Locate(id)
+		return c.RepoID
+	})
+}
+
 func (f fakeCheckouts) Locate(id string) (evidence.Checkout, bool) {
 	for _, c := range f {
 		if c.ID == id {

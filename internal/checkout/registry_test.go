@@ -38,7 +38,7 @@ func TestNote(t *testing.T) {
 	if got.Repo != "/repo" || got.Path != "/wt/a" || got.Branch != "feature-a" || *got.LastRunID != "r1" || got.Verdict != nil || !got.UpdatedAt.Equal(t0) {
 		t.Fatalf("checkout = %+v, want repo, path, branch, last run and no verdict yet", got)
 	}
-	// Until projects arrive, a repository is its own project.
+	// A repository in no list is its own project.
 	// "816fc349d3fa" is the repo ID of "/repo".
 	if want := "816fc349d3fa"; got.RepoID != want || got.ProjectID != want {
 		t.Fatalf("repoId = %q, projectId = %q; want both %q", got.RepoID, got.ProjectID, want)

@@ -12,7 +12,7 @@ import (
 	"github.com/wo658/redpact/internal/git"
 )
 
-// Repos reads repositories and checkouts through Git (M4).
+// Repos reads repositories and checkouts through Git.
 type Repos interface {
 	List(ctx context.Context) ([]checkout.Repo, error)
 	Graph(ctx context.Context, id string) (git.Graph, error)

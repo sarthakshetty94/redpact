@@ -126,7 +126,7 @@ func newState(ctx, runCtx context.Context, p runtimeConfig, starter *runner.Serv
 		Records:   index,
 		Checkouts: checkouts,
 		Env:       os.Environ(),
-		// A constant until config.json (M2) makes it a setting.
+		// config.json has no setting for it.
 		Limit: runner.DefaultLimit(runtime.NumCPU()),
 	})
 	checkouts.UseQueue(runs)

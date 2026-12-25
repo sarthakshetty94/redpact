@@ -61,8 +61,8 @@ type Event struct {
 	Items   []AgentItem  `json:"items,omitempty"`
 }
 
-// Checkout is one worktree Redpact has run tests in. Fields later
-// milestones fill are null until then.
+// Checkout is one worktree of a repository Redpact has run tests in. A null
+// field has no answer now, such as the verdict before the first run.
 type Checkout struct {
 	ID string `json:"id"`
 	// ProjectID is the project whose service list names the checkout's

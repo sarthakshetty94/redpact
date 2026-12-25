@@ -39,9 +39,11 @@ const appServices = { mysql: running.mysql, redis: running.redis };
 const failure = "the build exited with code 1:\nsrc/run-list.tsx(41,7): error TS2322: Type 'string' is not assignable to type 'number'.";
 
 // The app and its services start and stop with one button. A start that
-// failed took its services down again.
-function useApp(initial?: AppState) {
-  const [state, setState] = useState(initial);
+// failed took its services down again. "changed" runs older files than the
+// worktree has; a Restart takes them as they are.
+function useApp(initial?: AppState | "changed") {
+  const [shown, setState] = useState(initial);
+  const state = shown === "changed" ? "running" : shown;
   const session = useMemo(
     () => (state === "running" || state === "starting" ? { services: appServices } : { stoppedServices: Object.keys(appServices) }),
     [state],
@@ -54,15 +56,27 @@ function useApp(initial?: AppState) {
     state,
     url: state === "running" ? "http://127.0.0.1:55110" : undefined,
     detail: state === "failed" ? failure : undefined,
+    sourceChanged: shown === "changed",
   };
   async function onApp(verb: "start" | "stop") {
+    if (verb === "start") {
+      setState("starting");
+    }
     await new Promise((resolve) => setTimeout(resolve, 1200));
     setState(verb === "start" ? "running" : "stopped");
   }
   return { app, onApp, session };
 }
 
-function ReportPreview({ state = "ready", services = "running", app }: { state?: Scenario; services?: Services; app?: AppState }) {
+function ReportPreview({
+  state = "ready",
+  services = "running",
+  app,
+}: {
+  state?: Scenario;
+  services?: Services;
+  app?: AppState | "changed";
+}) {
   const { session, start } = useServices(services);
   const withApp = useApp(app);
   const request = state === "requested" ? "Cover the missing branch." : "";
@@ -157,6 +171,7 @@ export const ServicesStarting: Story = { args: { services: "starting" }, play: p
 export const ServicesFailed: Story = { args: { services: "failed" }, play: pressStart };
 
 export const AppRunning: Story = { args: { app: "running" } };
+export const AppSourceChanged: Story = { args: { app: "changed" } };
 export const AppStarting: Story = { args: { app: "starting" } };
 export const AppStopped: Story = { args: { app: "stopped" } };
 export const AppFailed: Story = { args: { app: "failed" } };

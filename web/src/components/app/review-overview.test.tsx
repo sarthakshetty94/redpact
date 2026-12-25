@@ -112,6 +112,27 @@ it.each([{ declared: true }, { declared: false }])("offers one start when the ap
   expect(declared ? onStartServices : onApp).not.toHaveBeenCalled();
 });
 
+it.each([
+  { state: "running", sourceChanged: true, shown: true },
+  { state: "running", sourceChanged: false, shown: false },
+  { state: "running", shown: false },
+  { state: "starting", sourceChanged: true, shown: false },
+] as const)("says whether the source of an app changed: $state, $sourceChanged", ({ shown, ...app }) => {
+  render(
+    <ReviewOverview
+      tree={tree}
+      title=""
+      base="main"
+      tests={0}
+      open={vi.fn()}
+      loading={false}
+      app={{ declared: true, ...app }}
+      onApp={async () => {}}
+    />,
+  );
+  expect(!!screen.queryByText("Source changed")).toBe(shown);
+});
+
 it("shows no app section for a repository without an app", () => {
   render(
     <ReviewOverview

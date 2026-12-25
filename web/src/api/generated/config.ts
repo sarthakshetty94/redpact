@@ -124,6 +124,10 @@ export interface AppListed {
   env?: { [key: string]: string};
   readyPath?: string;
   readyTimeout: string;
+  /**
+   * RebuildOnCommit: a commit rebuilds a worktree's running app.
+   */
+  rebuildOnCommit?: boolean;
 }
 /**
  * WorkspaceListed is the container the tests run in.

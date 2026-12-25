@@ -131,7 +131,12 @@ its app from a worktree's own files, to try a change before it is merged.
 Press **Start** under **App** on the worktree's Overview. Redpact copies the
 files as they are, committed or not, into a container of the `workspace`
 image, builds and starts the app there and links to it. **Restart** takes the
-files as they are by then.
+files as they are by then. **Source changed** next to the app's state means
+that the files changed after it was built; files Git ignores do not count.
+With `"rebuildOnCommit": true` in `app`, a commit in the worktree that changes
+its code rebuilds a running app by itself, and tries a failed one again. The
+app is down while it is built. Uncommitted edits only show the sign, and a
+stopped app stays stopped.
 
 The app shares the services the worktree's tests keep, with their data, and
 lives as they do. **Start** brings up the services it uses too, and **Stop**

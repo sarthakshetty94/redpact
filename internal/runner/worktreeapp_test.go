@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -25,12 +26,63 @@ func (u *touched) Touch(checkout string) error {
 	return nil
 }
 
+// fakeAppCode is what a worktree holds: its state now, the one a read that may
+// be old answers with, and the tree of the commit at HEAD.
+type fakeAppCode struct {
+	mu        sync.Mutex
+	now, kept evidence.SourceState
+	head      string
+	err       error
+}
+
+func (c *fakeAppCode) Source(context.Context, string) (evidence.SourceState, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.kept, c.err
+}
+
+func (c *fakeAppCode) SourceNow(context.Context, string) (evidence.SourceState, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.kept = c.now
+	return c.now, c.err
+}
+
+func (c *fakeAppCode) Resolve(_ context.Context, _, rev string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if rev != "HEAD^{tree}" {
+		return "", errors.New("asked for " + rev)
+	}
+	return c.head, c.err
+}
+
+// edit leaves uncommitted changes that make the worktree's tree tree.
+func (c *fakeAppCode) edit(tree string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now.Changes, c.now.Tree = "edited", tree
+	c.kept = c.now
+}
+
+// commit commits everything the worktree holds, as tree.
+func (c *fakeAppCode) commit(commit, tree string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = evidence.SourceState{Commit: commit, Tree: tree}
+	c.kept, c.head = c.now, tree
+}
+
+func codeOf(s *WorktreeApps) *fakeAppCode { return s.Sources.(*fakeAppCode) }
+
 func newWorktreeApps(settings string) (*WorktreeApps, baseFixture, *touched, *[]string) {
 	f := newBaseFixture()
 	f.files.m[appWorktree+"/.redpact/settings.json"] = settings
 	uses, locks := &touched{}, &[]string{}
 	session := &appSession{}
-	return &WorktreeApps{Apps: f.apps, Uses: uses, Lock: func(id string) (func(), error) {
+	code := &fakeAppCode{}
+	code.commit("c1", "t1")
+	return &WorktreeApps{Apps: f.apps, Uses: uses, Sources: code, Git: code, Lock: func(id string) (func(), error) {
 		session.Lock()
 		*locks = append(*locks, "lock "+id)
 		return func() { *locks = append(*locks, "unlock "+id); session.Unlock() }, nil
@@ -66,7 +118,8 @@ func TestWorktreeAppRunsTheWorktreesFiles(t *testing.T) {
 	}
 	// The labels of a session let the sweep and a release find it.
 	labels := map[string]string{docker.LabelHome: "h1", docker.LabelKind: docker.KindApp, docker.LabelCheckout: id,
-		docker.LabelWorktree: appWorktree, docker.LabelKeep: string(config.KeepSession)}
+		docker.LabelWorktree: appWorktree, docker.LabelKeep: string(config.KeepSession),
+		docker.LabelCommit: "c1", docker.LabelTree: "t1"}
 	if spec := f.engine.specs[0]; !maps.Equal(spec.Labels, labels) || spec.Name != docker.AppContainer("h1", id) {
 		t.Errorf("container = %+v", spec)
 	}
@@ -112,7 +165,7 @@ func TestWorktreeAppStopLeavesARunItsServices(t *testing.T) {
 		use  func(s *appSession)
 	}{
 		{name: "a run holds the session", use: func(s *appSession) { s.Lock() }},
-		{name: "a run is queued", use: func(s *appSession) { s.active = []Run{{ID: "r", Checkout: evidence.CheckoutID(appWorktree)}} }},
+		{name: "a run is queued", use: func(s *appSession) { s.active = []Run{{Checkout: evidence.CheckoutID(appWorktree)}} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -362,4 +415,255 @@ func TestWorktreeAppGetsLocalValuesAndHidesThem(t *testing.T) {
 	if got.State != checkout.BaseAppStateFailed || strings.Contains(got.Detail, "module 'next'") {
 		t.Errorf("Get = %+v, want a failure without the value", got)
 	}
+}
+
+const rebuildingAppSettings = `{"tests": {"u": {"mode": "in-process", "command": "x"}},
+  "workspace": {"image": "node:24"},
+  "app": {"build": "npm ci", "command": "npm start", "rebuildOnCommit": true}}`
+
+func TestWorktreeAppSaysWhenItsSourceChanged(t *testing.T) {
+	tests := []struct {
+		name  string
+		after func(t *testing.T, apps *WorktreeApps, f baseFixture)
+		want  bool
+	}{
+		{name: "nothing changed", after: func(*testing.T, *WorktreeApps, baseFixture) {}},
+		{name: "an edit", want: true, after: func(_ *testing.T, apps *WorktreeApps, _ baseFixture) { codeOf(apps).edit("t2") }},
+		{name: "a commit", want: true, after: func(_ *testing.T, apps *WorktreeApps, _ baseFixture) { codeOf(apps).commit("c2", "t2") }},
+		{name: "a commit of what it was built from", after: func(_ *testing.T, apps *WorktreeApps, _ baseFixture) { codeOf(apps).commit("c2", "t1") }},
+		{name: "a restart after an edit", after: func(t *testing.T, apps *WorktreeApps, _ baseFixture) {
+			codeOf(apps).edit("t2")
+			if _, err := apps.Start(context.Background(), appWorktree); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "no recorded source", after: func(_ *testing.T, apps *WorktreeApps, f baseFixture) {
+			delete(f.engine.containers["app1"].Labels, docker.LabelTree)
+			codeOf(apps).edit("t2")
+		}},
+		{name: "source that cannot be read", after: func(_ *testing.T, apps *WorktreeApps, _ baseFixture) {
+			codeOf(apps).edit("t2")
+			codeOf(apps).err = errors.New("git is busy")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			apps, f, _, _ := newWorktreeApps(baseAppSettings)
+			ctx := context.Background()
+			if _, err := apps.Start(ctx, appWorktree); err != nil {
+				t.Fatal(err)
+			}
+			tt.after(t, apps, f)
+			// A new runtime knows the app by its container alone.
+			fresh := &WorktreeApps{Apps: apps.Apps, Lock: apps.Lock, Uses: apps.Uses, Sources: apps.Sources, Git: apps.Git}
+			for _, s := range []*WorktreeApps{apps, fresh} {
+				got, err := s.Get(ctx, appWorktree)
+				if err != nil || got.State != checkout.BaseAppStateRunning || got.SourceChanged != tt.want {
+					t.Errorf("Get = %+v, %v; want sourceChanged %v", got, err, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// The source is read before the files are copied, and afresh: one edited
+// meanwhile must show as a change, not as what runs.
+func TestWorktreeAppRecordsNoNewerSourceThanItCopied(t *testing.T) {
+	apps, f, _, _ := newWorktreeApps(baseAppSettings)
+	code := codeOf(apps)
+	code.kept = evidence.SourceState{Commit: "c0", Tree: "t0"}
+	apps.Apps.Copy = func(context.Context, string, string, []string) error {
+		code.edit("t2")
+		return nil
+	}
+	got, err := apps.Start(context.Background(), appWorktree)
+	if err != nil || !got.SourceChanged {
+		t.Errorf("Start = %+v, %v; want a changed source", got, err)
+	}
+	if tree := f.engine.specs[0].Labels[docker.LabelTree]; tree != "t1" {
+		t.Errorf("recorded tree = %q, want t1", tree)
+	}
+}
+
+// builds counts the containers started for the worktree's app.
+func (f baseFixture) builds() int {
+	f.engine.mu.Lock()
+	defer f.engine.mu.Unlock()
+	return len(f.engine.specs)
+}
+
+func TestWorktreeAppRebuildsOnCommit(t *testing.T) {
+	id := evidence.CheckoutID(appWorktree)
+	ctx := context.Background()
+	start := func(apps *WorktreeApps) { _, _ = apps.Start(ctx, appWorktree) }
+	heard := func(apps *WorktreeApps) { apps.committed(ctx, id) }
+	tests := []struct {
+		name     string
+		settings string
+		do       func(apps *WorktreeApps, code *fakeAppCode, f baseFixture)
+		builds   int
+		state    checkout.BaseAppState
+	}{
+		{name: "a commit", builds: 2, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			start(apps)
+			code.commit("c2", "t2")
+			heard(apps)
+			heard(apps)
+		}},
+		{name: "off by default", settings: baseAppSettings, builds: 1, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			start(apps)
+			code.commit("c2", "t2")
+			heard(apps)
+		}},
+		{name: "staged edits", builds: 1, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			start(apps)
+			code.edit("t2")
+			heard(apps)
+		}},
+		{name: "a commit of what runs", builds: 1, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			code.edit("t2")
+			start(apps)
+			code.commit("c2", "t2")
+			heard(apps)
+			code.edit("t3")
+			heard(apps)
+		}},
+		{name: "a commit of what runs, edited again before it was heard", builds: 1, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			code.edit("t2")
+			start(apps)
+			code.commit("c2", "t2")
+			code.edit("t3")
+			heard(apps)
+		}},
+		{name: "never started", builds: 0, state: checkout.BaseAppStateStopped, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			code.commit("c2", "t2")
+			heard(apps)
+		}},
+		{name: "stopped by a person", builds: 1, state: checkout.BaseAppStateStopped, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			start(apps)
+			_, _ = apps.Stop(ctx, appWorktree)
+			code.commit("c2", "t2")
+			heard(apps)
+		}},
+		{name: "stopped by the sweep", builds: 1, state: checkout.BaseAppStateStopped, do: func(apps *WorktreeApps, code *fakeAppCode, f baseFixture) {
+			start(apps)
+			c := f.engine.containers["app1"]
+			c.State = "exited"
+			f.engine.containers["app1"] = c
+			code.commit("c2", "t2")
+			heard(apps)
+		}},
+		{name: "no recorded source", builds: 1, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, f baseFixture) {
+			start(apps)
+			delete(f.engine.containers["app1"].Labels, docker.LabelTree)
+			code.commit("c2", "t2")
+			heard(apps)
+		}},
+		{name: "commits during a build", builds: 3, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, _ baseFixture) {
+			start(apps)
+			copies := 0
+			apps.Apps.Copy = func(context.Context, string, string, []string) error {
+				if copies++; copies == 1 {
+					for _, n := range []string{"3", "4", "5"} {
+						code.commit("c"+n, "t"+n)
+						heard(apps)
+					}
+				}
+				return nil
+			}
+			code.commit("c2", "t2")
+			heard(apps)
+		}},
+		{name: "a rebuild that fails is not retried", builds: 2, state: checkout.BaseAppStateFailed, do: func(apps *WorktreeApps, code *fakeAppCode, f baseFixture) {
+			start(apps)
+			f.engine.buildCode = 2
+			code.commit("c2", "t2")
+			heard(apps)
+			f.engine.buildCode = 0
+			heard(apps)
+			code.edit("t3")
+			heard(apps)
+		}},
+		{name: "a failed rebuild and a new commit", builds: 3, state: checkout.BaseAppStateRunning, do: func(apps *WorktreeApps, code *fakeAppCode, f baseFixture) {
+			start(apps)
+			f.engine.buildCode = 2
+			code.commit("c2", "t2")
+			heard(apps)
+			f.engine.buildCode = 0
+			code.commit("c3", "t3")
+			heard(apps)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			settings := tt.settings
+			if settings == "" {
+				settings = rebuildingAppSettings
+			}
+			apps, f, _, _ := newWorktreeApps(settings)
+			tt.do(apps, codeOf(apps), f)
+			got, err := apps.Get(ctx, appWorktree)
+			if err != nil || got.State != tt.state {
+				t.Errorf("Get = %+v, %v; want %s", got, err, tt.state)
+			}
+			if n := f.builds(); n != tt.builds {
+				t.Errorf("built %d times, want %d", n, tt.builds)
+			}
+		})
+	}
+}
+
+// A person's stop that lands while a commit is looked at wins.
+func TestWorktreeAppStoppedWhileACommitIsRead(t *testing.T) {
+	apps, f, _, _ := newWorktreeApps(rebuildingAppSettings)
+	ctx := context.Background()
+	if _, err := apps.Start(ctx, appWorktree); err != nil {
+		t.Fatal(err)
+	}
+	code := codeOf(apps)
+	code.commit("c2", "t2")
+	apps.Git = resolveFunc(func() string {
+		_, _ = apps.Stop(ctx, appWorktree)
+		return "t2"
+	})
+	apps.committed(ctx, evidence.CheckoutID(appWorktree))
+	if got, err := apps.Get(ctx, appWorktree); err != nil || got.State != checkout.BaseAppStateStopped || f.builds() != 1 {
+		t.Errorf("Get = %+v, %v after %d builds; want it stopped", got, err, f.builds())
+	}
+}
+
+type resolveFunc func() string
+
+func (f resolveFunc) Resolve(context.Context, string, string) (string, error) { return f(), nil }
+
+func TestWorktreeAppsFollowCommits(t *testing.T) {
+	apps, f, _, _ := newWorktreeApps(rebuildingAppSettings)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, err := apps.Start(ctx, appWorktree); err != nil {
+		t.Fatal(err)
+	}
+	waitBuilds := func(want int) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); f.builds() < want; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("built %d times, want %d", f.builds(), want)
+			}
+		}
+	}
+	// One made while no runtime was up is found without an event.
+	codeOf(apps).commit("c2", "t2")
+	bus := checkout.NewBus(10)
+	done := make(chan struct{})
+	go func() {
+		apps.FollowCommits(ctx, bus)
+		close(done)
+	}()
+	waitBuilds(2)
+
+	codeOf(apps).commit("c3", "t3")
+	bus.Publish(evidence.Event{Type: evidence.CheckoutChanged, CheckoutID: evidence.CheckoutID(appWorktree)})
+	waitBuilds(3)
+	cancel()
+	<-done
 }

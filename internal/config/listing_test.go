@@ -36,7 +36,7 @@ func TestList(t *testing.T) {
 					"env": {"passthrough": ["JAVA_HOME"], "set": {"PROFILE": "test"}}}
 			},
 			"app": {"build": "./gradlew bootJar", "command": "java -jar app.jar", "dir": "api",
-				"env": {"SERVER_PORT": "{port}"}, "ready": {"path": "/health", "timeout": "90s"}},
+				"rebuildOnCommit": true, "env": {"SERVER_PORT": "{port}"}, "ready": {"path": "/health", "timeout": "90s"}},
 			"workspace": {"image": "eclipse-temurin:21-jdk", "cache": ["/root/.gradle"], "include": [".env.test"], "docker": true},
 			"report": {"language": "ko", "style": ".redpact/report-style.md"},
 			"delivery": {"how": "pr"}}`,
@@ -45,7 +45,7 @@ func TestList(t *testing.T) {
 				`"changeCommand":"./gradlew apiTest --changed","paths":["src/**"],"uses":["app","llm=mock"],` +
 				`"results":{"format":"junit","path":"build/test-results/*.xml"},` +
 				`"env":{"passthrough":["JAVA_HOME"],"set":{"PROFILE":"test"}}}],"warnings":[],` +
-				`"app":{"build":"./gradlew bootJar","command":"java -jar app.jar","dir":"api","env":{"SERVER_PORT":"{port}"},"readyPath":"/health","readyTimeout":"1m30s"},` +
+				`"app":{"build":"./gradlew bootJar","command":"java -jar app.jar","dir":"api","env":{"SERVER_PORT":"{port}"},"readyPath":"/health","readyTimeout":"1m30s","rebuildOnCommit":true},` +
 				`"workspace":{"image":"eclipse-temurin:21-jdk","cache":["/root/.gradle"],"include":[".env.test"],"docker":true},` +
 				`"report":{"language":"ko","style":".redpact/report-style.md"},` +
 				`"delivery":{"how":"pr"}}`,

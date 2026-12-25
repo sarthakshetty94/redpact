@@ -244,9 +244,9 @@ func TestSessionServicesStop(t *testing.T) {
 	}{
 		{name: "stops what runs and removes nothing", want: []string{"stop:db", "stop:redis"}},
 		{name: "a run or the sweeper holds the session", held: true},
-		{name: "a run of the checkout is queued", runs: fakeRuns{active: []Run{{ID: "r", Checkout: checkout}}}},
-		{name: "a run of the worktree is queued", runs: fakeRuns{active: []Run{{ID: "r", Worktree: root}}}},
-		{name: "another worktree's run", runs: fakeRuns{active: []Run{{ID: "r", Checkout: "other", Worktree: "/other"}}}, want: []string{"stop:db", "stop:redis"}},
+		{name: "a run of the checkout is queued", runs: fakeRuns{active: []Run{{Checkout: checkout}}}},
+		{name: "a run of the worktree is queued", runs: fakeRuns{active: []Run{{Worktree: root}}}},
+		{name: "another worktree's run", runs: fakeRuns{active: []Run{{Checkout: "other", Worktree: "/other"}}}, want: []string{"stop:db", "stop:redis"}},
 		{name: "the runs cannot be listed", runs: fakeRuns{err: errors.New("disk on fire")}, wantErr: "disk on fire"},
 		{name: "the lock cannot be taken", lockErr: errors.New("disk full"), wantErr: "disk full"},
 		{name: "the engine cannot list", listErr: errors.New("no docker"), wantErr: "no docker"},

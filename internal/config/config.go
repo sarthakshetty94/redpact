@@ -80,6 +80,9 @@ type App struct {
 	// the port to accept connections.
 	ReadyPath    string
 	ReadyTimeout time.Duration
+	// RebuildOnCommit builds a worktree's running app again when a commit
+	// changes its code.
+	RebuildOnCommit bool
 }
 
 type fileSettings struct {
@@ -102,6 +105,7 @@ type fileApp struct {
 		Path    string `json:"path"`
 		Timeout string `json:"timeout"`
 	} `json:"ready"`
+	RebuildOnCommit bool `json:"rebuildOnCommit"`
 }
 
 type fileTest struct {
@@ -320,7 +324,8 @@ func sortedKeys[V any](m map[string]V) []string {
 func parseApp(f fileApp) (*App, error) {
 	var problems []error
 	add := func(format string, args ...any) { problems = append(problems, fmt.Errorf("app."+format, args...)) }
-	app := &App{Build: f.Build, Command: f.Command, Dir: f.Dir, Env: f.Env, ReadyPath: f.Ready.Path, ReadyTimeout: DefaultReadyTimeout}
+	app := &App{Build: f.Build, Command: f.Command, Dir: f.Dir, Env: f.Env, ReadyPath: f.Ready.Path, ReadyTimeout: DefaultReadyTimeout,
+		RebuildOnCommit: f.RebuildOnCommit}
 	if f.Command == "" {
 		add("command is required")
 	}

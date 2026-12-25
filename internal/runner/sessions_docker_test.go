@@ -37,7 +37,7 @@ func TestSessionServicesRestart(t *testing.T) {
 	}
 	st := store.New(t.TempDir())
 	home, checkout := evidence.RepoID(st.Dir), evidence.CheckoutID(root)
-	engine := docker.Docker{PublishIP: "127.0.0.1"}
+	engine := docker.Docker{}
 	t.Cleanup(func() {
 		left, _ := engine.Containers(ctx, map[string]string{docker.LabelHome: home})
 		for _, c := range left {
@@ -48,9 +48,9 @@ func TestSessionServicesRestart(t *testing.T) {
 		Lists: fakeLists{"demo": fmt.Sprintf(`{"name": "demo", "repos": {"app": %q}, "services": {
 			"redis": {"provider": "container", "image": %q, "ports": [6379], "ready": "redis-cli ping | grep PONG"}}}`, root, img)},
 		Git: git.CLI{}, Files: store.FS{}, Compose: docker.Reader{}, Containers: engine, Network: PortChecker{}, Locks: store.FS{},
-		Labels: map[string]string{docker.LabelHome: home}, PortHost: "127.0.0.1",
+		Labels: map[string]string{docker.LabelHome: home},
 	}
-	sessions := SessionServices{Engine: engine, Home: home, PortHost: "127.0.0.1", Services: services, Uses: st.Uses(), TryLock: st.TryLockSession}
+	sessions := SessionServices{Engine: engine, Home: home, Services: services, Uses: st.Uses(), TryLock: st.TryLockSession}
 
 	_, stop, err := services.Start(ctx, ServiceRequest{Root: root, Uses: []string{"redis"}, Env: []string{}, Keep: true})
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wo658/redpact/internal/evidence"
@@ -14,7 +15,55 @@ import (
 // reads; the rest go to git as they are.
 type cachedGit struct {
 	Git
-	reads *Cache
+	reads *listReads
+}
+
+// listReads is what List kept from git, and which repository each worktree
+// is of, as git listed them: git answers about a worktree do not say.
+type listReads struct {
+	*Cache
+
+	mu sync.Mutex
+	// trees are the checkouts git listed last, by repository.
+	trees map[string]map[string]bool
+}
+
+func (l *listReads) listed(repo string, worktrees []git.Worktree) {
+	ids := map[string]bool{}
+	for _, w := range worktrees {
+		ids[evidence.CheckoutID(w.Path)] = true
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.trees[repo] = ids
+}
+
+// reposOf returns the repositories that list a checkout. There can be two
+// when a folder was removed and made again for another repository.
+func (l *listReads) reposOf(checkout string) []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var repos []string
+	for repo, ids := range l.trees {
+		if ids[checkout] {
+			repos = append(repos, repo)
+		}
+	}
+	return repos
+}
+
+// worktree is the owner of what git says about the worktree at dir.
+func (l *listReads) worktree(dir string) owner {
+	id := evidence.CheckoutID(dir)
+	repos := l.reposOf(id)
+	if len(repos) != 1 {
+		return owner{checkout: id}
+	}
+	return owner{repo: repos[0], checkout: id}
+}
+
+func shared(repo string) owner {
+	return owner{repo: evidence.RepoID(repo)}
 }
 
 func key(parts ...string) string {
@@ -22,7 +71,7 @@ func key(parts ...string) string {
 }
 
 func (g cachedGit) Base(ctx context.Context, repo string) (string, error) {
-	v, err := g.reads.Do(key("base", repo), func() (any, error) {
+	v, err := g.reads.Do(shared(repo), key("base", repo), func() (any, error) {
 		return g.Git.Base(ctx, repo)
 	})
 	s, _ := v.(string)
@@ -32,7 +81,7 @@ func (g cachedGit) Base(ctx context.Context, repo string) (string, error) {
 type divergence struct{ ahead, behind int }
 
 func (g cachedGit) Divergence(ctx context.Context, dir, base string) (int, int, error) {
-	v, err := g.reads.Do(key("divergence", dir, base), func() (any, error) {
+	v, err := g.reads.Do(g.reads.worktree(dir), key("divergence", dir, base), func() (any, error) {
 		ahead, behind, err := g.Git.Divergence(ctx, dir, base)
 		return divergence{ahead, behind}, err
 	})
@@ -41,16 +90,17 @@ func (g cachedGit) Divergence(ctx context.Context, dir, base string) (int, int, 
 }
 
 func (g cachedGit) Source(ctx context.Context, dir string) (evidence.SourceState, error) {
-	v, err := g.reads.Do(key("source", dir), func() (any, error) {
+	v, err := g.reads.Do(g.reads.worktree(dir), key("source", dir), func() (any, error) {
 		return g.Git.Source(ctx, dir)
 	})
 	s, _ := v.(evidence.SourceState)
 	return s, err
 }
 
-func (g cachedGit) Resolve(ctx context.Context, dir, rev string) (string, error) {
-	v, err := g.reads.Do(key("resolve", dir, rev), func() (any, error) {
-		return g.Git.Resolve(ctx, dir, rev)
+// Resolve is asked of a repository's main worktree, for its branches.
+func (g cachedGit) Resolve(ctx context.Context, repo, rev string) (string, error) {
+	v, err := g.reads.Do(shared(repo), key("resolve", repo, rev), func() (any, error) {
+		return g.Git.Resolve(ctx, repo, rev)
 	})
 	s, _ := v.(string)
 	return s, err
@@ -58,8 +108,12 @@ func (g cachedGit) Resolve(ctx context.Context, dir, rev string) (string, error)
 
 // Worktrees hands each caller its own copy, since the answer is shared.
 func (g cachedGit) Worktrees(ctx context.Context, repo string) ([]git.Worktree, error) {
-	v, err := g.reads.Do(key("worktrees", repo), func() (any, error) {
-		return g.Git.Worktrees(ctx, repo)
+	v, err := g.reads.Do(shared(repo), key("worktrees", repo), func() (any, error) {
+		w, err := g.Git.Worktrees(ctx, repo)
+		if err == nil {
+			g.reads.listed(evidence.RepoID(repo), w)
+		}
+		return w, err
 	})
 	w, _ := v.([]git.Worktree)
 	return append([]git.Worktree(nil), w...), err
@@ -72,18 +126,7 @@ func (g cachedGit) Worktrees(ctx context.Context, repo string) ([]git.Worktree, 
 func (r *Registry) CacheReads(ttl time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.reads = NewCache(r.clock.Now, ttl)
-}
-
-// Forget drops what List kept from git, so a change seen elsewhere shows
-// in the next list.
-func (r *Registry) Forget() {
-	r.mu.Lock()
-	c := r.reads
-	r.mu.Unlock()
-	if c != nil {
-		c.Forget()
-	}
+	r.reads = &listReads{Cache: NewCache(r.clock.Now, ttl), trees: map[string]map[string]bool{}}
 }
 
 // listGit is the git List reads through.
@@ -96,15 +139,35 @@ func (r *Registry) listGit() Git {
 	return cachedGit{Git: r.git, reads: r.reads}
 }
 
-// Heard drops what List kept when an event says a checkout changed, so a
-// client that refreshes on it sees the change. It suits events.Bus.Before.
-func (r *Registry) Heard(e evidence.Event) {
-	switch e.Type {
-	case evidence.RunQueued, evidence.RunStarted, evidence.RunFinished,
-		evidence.ReportUpdated, evidence.MergeState, evidence.AgentFinished,
-		evidence.CheckoutChanged:
-		r.Forget()
+// Heard drops what List kept that an event may have made old, and tells what
+// that is. Service.Heard passes events on to it. It starts no git.
+func (r *Registry) Heard(e evidence.Event) Stale {
+	stale := staleAfter(e, r.repoOf)
+	r.mu.Lock()
+	reads := r.reads
+	r.mu.Unlock()
+	if reads != nil {
+		reads.Forget(stale)
 	}
+	return stale
+}
+
+// repoOf returns the repository of a checkout, from memory, or "" when that
+// is not known or its last run and git's lists disagree.
+func (r *Registry) repoOf(checkout string) string {
+	r.mu.Lock()
+	repo, reads := r.byID[checkout].RepoID, r.reads
+	r.mu.Unlock()
+	if reads == nil {
+		return repo
+	}
+	for _, listed := range reads.reposOf(checkout) {
+		if repo != "" && repo != listed {
+			return ""
+		}
+		repo = listed
+	}
+	return repo
 }
 
 // Repos lists the repositories of the known checkouts by the path of their

@@ -16,7 +16,7 @@
         "host": {
           "type": "string",
           "pattern": "^(unix|tcp)://",
-          "description": "The only Docker engine Redpact uses, e.g. unix:///var/run/docker.sock or tcp://build:2375. Without it Redpact looks where the Docker CLI does: DOCKER_HOST, the current docker context, then the usual Docker and Podman sockets.",
+          "description": "The only Docker engine Redpact uses, e.g. unix:///var/run/docker.sock or tcp://build:2375. Without it Redpact looks where the Docker CLI does: DOCKER_HOST, the current docker context, then the usual Docker and Podman sockets. A tcp:// host uses TLS as the Docker CLI does, when DOCKER_TLS_VERIFY or DOCKER_TLS is set, with the certificates in DOCKER_CERT_PATH.",
           "examples": ["unix:///var/run/docker.sock", "tcp://build:2375"]
         }
       }

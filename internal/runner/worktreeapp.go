@@ -81,7 +81,7 @@ func (s *WorktreeApps) Get(ctx context.Context, root string) (checkout.WorktreeA
 			out.State, out.Detail = checkout.BaseAppStateFailed, "the app exited:\n"+log
 			return out, nil
 		}
-		out.State, out.URL = checkout.BaseAppStateRunning, "http://"+s.Apps.target(c.Ports[BaseAppPort])
+		out.State, out.URL = checkout.BaseAppStateRunning, "http://"+appTarget(c)
 		if !c.CreatedAt.IsZero() {
 			out.StartedAt = &c.CreatedAt
 		}

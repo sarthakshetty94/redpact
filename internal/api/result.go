@@ -15,7 +15,7 @@ import (
 )
 
 // Worktrees reads the settings of the worktree holding a folder, finds
-// its root and plans which tests a request selects; runner.Service is one.
+// its root and plans which tests a request selects; runner.Tester is one.
 type Worktrees interface {
 	Settings(ctx context.Context, dir string) (runner.Loaded, error)
 	Check(ctx context.Context, req runner.Request) (runner.Plan, error)

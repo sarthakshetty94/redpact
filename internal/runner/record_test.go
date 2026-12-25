@@ -289,7 +289,7 @@ func newHarness(t *testing.T) *harness {
 		store:    newFakeStore(),
 	}
 	h.service = Recorder{
-		Runner: Service{
+		Runner: Tester{
 			Worktree: h.worktree,
 			Files:    files,
 			Executor: exec,
@@ -350,10 +350,11 @@ type fakeRecordExecutor struct {
 	files *fakeRecordFiles
 	clock *fakeClock
 	envs  [][]string
+	dirs  []string
 }
 
 func (e *fakeRecordExecutor) Run(_ context.Context, dir, line string, env []string, out io.Writer) (int, error) {
-	e.envs = append(e.envs, env)
+	e.envs, e.dirs = append(e.envs, env), append(e.dirs, dir)
 	e.clock.advance(time.Second)
 	switch line {
 	case "unit-cmd":
@@ -666,7 +667,7 @@ func (b *fakeBaseline) Conflicts(_ context.Context, _ string, ref Ref) ([]string
 	return b.conflicts, b.conflictErr
 }
 
-func (b *fakeBaseline) Run(_ context.Context, _ Ref, defs []config.Def, env []string, obs Observer) ([]TestRun, error) {
+func (b *fakeBaseline) Run(_ context.Context, _ Ref, defs []config.Def, _ bool, env []string, obs Observer) ([]TestRun, error) {
 	b.calls = append(b.calls, baseCall{defs: defs, env: env})
 	if b.err != nil {
 		return nil, b.err

@@ -46,7 +46,7 @@ func TestTestRejectsRequest(t *testing.T) {
 			if tt.settings != "" {
 				files[root+"/"+config.SettingsFile] = []byte(tt.settings)
 			}
-			s := Service{
+			s := Tester{
 				Worktree: fakeWorktree{root: root, err: tt.worktree},
 				Files:    files,
 				Executor: &fakeExecutor{t: t},
@@ -88,7 +88,7 @@ func TestTestRuns(t *testing.T) {
 				return tt.exitCode
 			}}
 			obs := &fakeObserver{}
-			s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec}
+			s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec}
 
 			got, err := s.Test(context.Background(), Request{Dir: root + "/sub", Observer: obs})
 			if err != nil {
@@ -122,7 +122,7 @@ func TestTestRuns(t *testing.T) {
 
 func TestTestReturnsWarnings(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(`{"tests": {"unit": {"command": "go test"}}}`)}
-	s := Service{
+	s := Tester{
 		Worktree: fakeWorktree{root: root},
 		Files:    files,
 		Executor: &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return 0 }},
@@ -139,7 +139,7 @@ func TestTestReturnsWarnings(t *testing.T) {
 func TestTestRunsInDir(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(`{"tests": {"unit": {"mode": "in-process", "dir": "services/api", "command": "go test"}}}`)}
 	exec := &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return 0 }}
-	s := Service{
+	s := Tester{
 		Worktree: fakeWorktree{root: root},
 		Files:    files,
 		Executor: exec,
@@ -158,7 +158,7 @@ func TestTestRunsInDir(t *testing.T) {
 
 func TestCheckPlansWithoutRunning(t *testing.T) {
 	files := fakeFiles{root + "/" + config.SettingsFile: []byte(`{"tests": {"unit": {"command": "go test"}}}`)}
-	s := Service{
+	s := Tester{
 		Worktree: fakeWorktree{root: root},
 		Files:    files,
 		Executor: &fakeExecutor{t: t},
@@ -205,7 +205,7 @@ func TestTestPassesEnv(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			files := fakeFiles{root + "/" + config.SettingsFile: []byte(tt.settings)}
 			exec := &envExecutor{files: files}
-			s := Service{
+			s := Tester{
 				Worktree: fakeWorktree{root: root},
 				Files:    files,
 				Executor: exec,
@@ -233,7 +233,7 @@ func TestTestStopsCommands(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			files := fakeFiles{root + "/" + config.SettingsFile: []byte(slow)}
-			s := Service{
+			s := Tester{
 				Worktree: fakeWorktree{root: root},
 				Files:    files,
 				Executor: blockingExecutor{},
@@ -362,7 +362,7 @@ func TestTestReportsCommandsTheShellCannotRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("exit %d", tt.code), func(t *testing.T) {
 			files := fakeFiles{root + "/" + config.SettingsFile: []byte(settings)}
-			s := Service{
+			s := Tester{
 				Worktree: fakeWorktree{root: root},
 				Files:    files,
 				Executor: &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return tt.code }},

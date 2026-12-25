@@ -62,7 +62,7 @@ func TestSettings(t *testing.T) {
 	}
 }
 
-// gitMissingError is how infra reports a git that cannot run, without
+// gitMissingError is how package git reports a git that cannot run, without
 // importing this package.
 type gitMissingError struct{}
 

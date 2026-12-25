@@ -166,7 +166,7 @@ func (e *fakeMergeEvents) states(checkout string) []string {
 	return out
 }
 
-// fakeMergeReports keeps reports in memory and moves them with the domain's own
+// fakeMergeReports keeps reports in memory and moves them with the report's own
 // rules; a report's code is what the fake Git says the worktree holds.
 type fakeMergeReports struct {
 	mu      sync.Mutex

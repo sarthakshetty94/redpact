@@ -6,8 +6,8 @@
 // nothing else quoted from its output) and joins a person's instruction
 // files into the text added after the built-in prompts.
 //
-// A merge or infra agent may change files in its own worktree and nothing
-// else, and an ask agent may change nothing: Git references, the network,
+// A merge agent may change files in its own worktree and nothing else, and
+// an ask or setup agent may change nothing: Git references, the network,
 // Docker and secrets stay with Redpact. The limits
 // rest on each CLI's own operating-system sandbox, never on a bypass flag,
 // and the Claude settings ask it to refuse to start without one.

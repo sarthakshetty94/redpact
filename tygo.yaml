@@ -44,7 +44,6 @@ type_mappings:
   git.FileStat: "git.FileStat"
   proc.ClaudeLogin: "proc.ClaudeLogin"
   agent.Limits: "agent.Limits"
-  setup.ConnectorAction: "setup.ConnectorAction"
   setup.Group: "setup.Group"
   setup.Scope: "setup.Scope"
   setup.State: "setup.State"

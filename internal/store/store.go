@@ -18,8 +18,8 @@ import (
 	"github.com/wo658/redpact/internal/evidence"
 )
 
-// Format is the run.json layout this version writes. Readers migrate older
-// formats on load.
+// Format is the run.json layout this version writes. LoadRun refuses any
+// other.
 const Format = 1
 
 // Home returns the data folder: $REDPACT_HOME, or ~/.redpact when unset.

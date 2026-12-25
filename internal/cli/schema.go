@@ -7,7 +7,7 @@ import (
 
 // schemaCommand prints the JSON Schema of a file people and agents write,
 // or lists their names as the runtime does. It reads the embedded files,
-// like guide, so it works without a runtime and from an agent's sandbox.
+// so it works without a runtime and from an agent's sandbox.
 func schemaCommand(args []string, env Env) int {
 	if len(args) > 1 {
 		return argumentError(env.Stderr, "redpact schema", "unexpected argument", args[1])

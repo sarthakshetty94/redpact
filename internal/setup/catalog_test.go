@@ -43,8 +43,8 @@ func TestCatalogList(t *testing.T) {
 			name:    "every target of a project",
 			project: "commerce",
 			existing: map[string]string{
-				codexShop: "Run `redpact guide`.\n",
-				userSkill: "Run `redpact guide`.\n",
+				codexShop: "The skill.\n",
+				userSkill: "The skill.\n",
 			},
 			want: []Group{
 				{Target: TargetClaude, Places: []Place{

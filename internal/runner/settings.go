@@ -60,7 +60,7 @@ func (s Tester) Settings(ctx context.Context, dir string) (Loaded, error) {
 
 // rootCode tells a git that cannot run from a folder outside a worktree.
 // Worktree implementations mark the first with an ErrorCode method, since
-// infra does not import this package.
+// git does not import this package.
 func rootCode(err error) Code {
 	var coded interface{ ErrorCode() string }
 	if errors.As(err, &coded) && coded.ErrorCode() == string(GitMissing) {

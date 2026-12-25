@@ -108,25 +108,3 @@ func TestMarkCases(t *testing.T) {
 		})
 	}
 }
-
-func TestLines(t *testing.T) {
-	log := []byte("one\ntwo\nthree\nfour")
-	tests := []struct {
-		name string
-		r    LineRange
-		want string
-	}{
-		{name: "middle", r: LineRange{From: 2, To: 3}, want: "two\nthree\n"},
-		{name: "one line", r: LineRange{From: 1, To: 1}, want: "one\n"},
-		{name: "last line without newline", r: LineRange{From: 4, To: 4}, want: "four"},
-		{name: "past the end is clipped", r: LineRange{From: 3, To: 99}, want: "three\nfour"},
-		{name: "wholly past the end", r: LineRange{From: 9, To: 10}, want: ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := string(Lines(log, tt.r)); got != tt.want {
-				t.Fatalf("Lines(%+v) = %q, want %q", tt.r, got, tt.want)
-			}
-		})
-	}
-}

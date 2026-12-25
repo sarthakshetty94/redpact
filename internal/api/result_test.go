@@ -17,7 +17,7 @@ import (
 	"github.com/wo658/redpact/internal/runner"
 )
 
-// fakeWorktrees reads a worktree's settings the way runner.Service does.
+// fakeWorktrees reads a worktree's settings the way runner.Tester does.
 type fakeWorktrees struct {
 	loaded runner.Loaded
 	err    error

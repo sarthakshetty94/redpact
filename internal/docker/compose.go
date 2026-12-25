@@ -1,11 +1,9 @@
 package docker
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,6 +14,9 @@ import (
 
 // Reader runs `docker compose config`.
 type Reader struct {
+	// Host, when set, is the engine the command is told of. Compose reads
+	// a file without one, so it need not answer.
+	Host Host
 	// Run runs docker in dir and returns its stdout and stderr; nil runs
 	// the docker command on PATH.
 	Run func(ctx context.Context, dir string, args ...string) ([]byte, []byte, error)
@@ -26,7 +27,11 @@ type Reader struct {
 func (r Reader) Read(ctx context.Context, path, root string) (config.ComposeFile, error) {
 	run := r.Run
 	if run == nil {
-		run = runDockerIn
+		run = func(ctx context.Context, dir string, args ...string) ([]byte, []byte, error) {
+			cmd := dockerCommand(ctx, r.Host, args...)
+			cmd.Dir = dir
+			return capture(cmd)
+		}
 	}
 	stdout, stderr, err := run(ctx, root, "compose", "-f", path, "config", "--format", "json")
 	if err != nil {
@@ -41,15 +46,6 @@ func (r Reader) Read(ctx context.Context, path, root string) (config.ComposeFile
 		return config.ComposeFile{}, fmt.Errorf("docker compose config %s: %w", path, err)
 	}
 	return config.ComposeFile{Services: services, Warnings: unsetVariables(stderr)}, nil
-}
-
-func runDockerIn(ctx context.Context, dir string, args ...string) ([]byte, []byte, error) {
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Dir = dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	return stdout.Bytes(), stderr.Bytes(), err
 }
 
 // ignored are keys that do not change what a test reaches: Redpact names,

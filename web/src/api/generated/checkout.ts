@@ -189,7 +189,7 @@ export const GroupInProgress = "in_progress";
 export const GroupIdle = "idle";
 /**
  * GroupUnsubmitted: a branch with work of its own that Redpact has neither
- * boardTested nor received a report on, such as one an agent or a person
+ * tested nor received a report on, such as one an agent or a person
  * made by hand.
  */
 export const GroupUnsubmitted = "unsubmitted";

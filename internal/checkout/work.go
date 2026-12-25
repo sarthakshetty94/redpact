@@ -3,7 +3,6 @@ package checkout
 import (
 	"context"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -23,17 +22,12 @@ func (s *Service) CacheBoard(ttl time.Duration) {
 	s.boardReads = NewCache(s.now, ttl)
 }
 
-// Heard drops what boards kept when an event says a checkout changed, so a
-// client that refreshes on it sees the change. It suits events.Bus.Before.
+// Heard drops what lists and boards kept that an event may have made old, so
+// a client that refreshes on it sees the change. It suits Bus.Before.
 func (s *Service) Heard(e evidence.Event) {
-	if s.boardReads == nil {
-		return
-	}
-	switch e.Type {
-	case evidence.RunQueued, evidence.RunStarted, evidence.RunFinished,
-		evidence.ReportUpdated, evidence.MergeState, evidence.AgentFinished,
-		evidence.CheckoutChanged:
-		s.boardReads.Forget()
+	stale := s.checkouts.Heard(e)
+	if s.boardReads != nil {
+		s.boardReads.Forget(stale)
 	}
 }
 
@@ -65,7 +59,7 @@ func (s *Service) items(ctx context.Context, cs []evidence.Checkout, base string
 
 // item reads one checkout's place on its repository's board.
 func (s *Service) item(ctx context.Context, c evidence.Checkout, base string) (Item, error) {
-	g, err := s.gitOf(ctx, c.Path, base)
+	g, err := s.gitOf(ctx, c, base)
 	if err != nil {
 		return Item{}, err
 	}
@@ -90,14 +84,14 @@ type checkoutGit struct {
 	files   []git.FileStat
 }
 
-// gitOf reads what git says about the checkout at dir, through the board
-// cache when there is one.
-func (s *Service) gitOf(ctx context.Context, dir, base string) (checkoutGit, error) {
+// gitOf reads what git says about c, through the board cache when there is
+// one.
+func (s *Service) gitOf(ctx context.Context, c evidence.Checkout, base string) (checkoutGit, error) {
 	if s.boardReads == nil {
-		return s.readGit(ctx, dir, base)
+		return s.readGit(ctx, c.Path, base)
 	}
-	v, err := s.boardReads.Do(strings.Join([]string{dir, base}, "\x00"), func() (any, error) {
-		return s.readGit(ctx, dir, base)
+	v, err := s.boardReads.Do(owner{repo: c.RepoID, checkout: c.ID}, key(c.Path, base), func() (any, error) {
+		return s.readGit(ctx, c.Path, base)
 	})
 	g, _ := v.(checkoutGit)
 	return g, err

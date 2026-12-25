@@ -32,7 +32,7 @@ type TreeChange struct {
 
 // SyncPlan is what to do in the workspace, deletes first.
 type SyncPlan struct {
-	// SyncAll is true when every file of the tree is copied.
+	// Full is true when every file of the tree is copied.
 	Full   bool
 	Delete []string
 	Copy   []string

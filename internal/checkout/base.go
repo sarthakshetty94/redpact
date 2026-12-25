@@ -45,9 +45,9 @@ func (s *Service) SetBase(ctx context.Context, id, branch string) (BaseChoice, e
 	if err := s.Bases.SetBase(ctx, c.Repo, branch); err != nil {
 		return BaseChoice{}, err
 	}
-	if s.boardReads != nil {
-		s.boardReads.Forget()
-	}
+	// Lists and boards show the new base at once, whether or not the caller
+	// publishes the change.
+	s.Heard(evidence.Event{Type: evidence.CheckoutChanged, RepoID: c.RepoID})
 	return s.baseChoice(ctx, c.RepoID, c.Repo)
 }
 

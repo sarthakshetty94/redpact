@@ -159,7 +159,7 @@ type MergeCheckouts interface {
 	List() []evidence.Checkout
 }
 
-// MergeAgents starts the merge agent; internal/launch satisfies it.
+// MergeAgents starts the merge agent; agent.Launcher satisfies it.
 type MergeAgents interface {
 	// Check reports whether Start would refuse the request now.
 	Check(req agent.Request) error
@@ -167,7 +167,7 @@ type MergeAgents interface {
 }
 
 // Recorder records the run on merged code like any run;
-// internal/record satisfies it.
+// runner.Recorder satisfies it.
 type Recorder interface {
 	Queue(ctx context.Context, req runner.RecordRequest) (evidence.Run, error)
 	// ExecuteOn compares failures with base, the target branch.
@@ -175,7 +175,7 @@ type Recorder interface {
 }
 
 // MergeDeps are what the merge manager works with. Every field is required but
-// Events, GitHub, DeliveryHow and ReviewConflicts.
+// OnMerged, Events, GitHub, DeliveryHow and ReviewConflicts.
 type MergeDeps struct {
 	Git MergeGit
 	// OnMerged releases a landed checkout's workspace session.
@@ -280,7 +280,7 @@ func NewMerger(ctx context.Context, deps MergeDeps) *Merger {
 // or to push it and open a pull request on origin's: a person's decision
 // on ask.Version of its report, which must still be the current one. An
 // accepted request is queued and answers the checkout's delivery; a
-// refused one is an *Error.
+// refused one is a *MergeError.
 func (s *Merger) Request(ctx context.Context, checkoutID string, ask Ask) (evidence.Delivery, error) {
 	switch ask.How {
 	case evidence.HowMerge, evidence.HowPR:

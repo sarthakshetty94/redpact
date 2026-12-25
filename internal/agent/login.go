@@ -53,7 +53,7 @@ const (
 	maxOutput = 64 << 10
 )
 
-// loginRun is one sign-in. The Service's lmu guards its fields.
+// loginRun is one sign-in. The SignInService's lmu guards its fields.
 type loginRun struct {
 	LoginFlow
 	sess   proc.Session
@@ -207,7 +207,7 @@ func (s *SignInService) CancelLogin() LoginFlow {
 	return s.run.view()
 }
 
-// LoginFlow is the last sign-in from the browser.
+// Login returns the last sign-in from the browser.
 func (s *SignInService) Login() LoginFlow {
 	s.lmu.Lock()
 	defer s.lmu.Unlock()

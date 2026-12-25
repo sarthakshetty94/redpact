@@ -21,7 +21,7 @@ const (
 	// GroupIdle: nothing tested yet.
 	GroupIdle Group = "idle"
 	// GroupUnsubmitted: a branch with work of its own that Redpact has neither
-	// boardTested nor received a report on, such as one an agent or a person
+	// tested nor received a report on, such as one an agent or a person
 	// made by hand.
 	GroupUnsubmitted Group = "unsubmitted"
 	// GroupDone: merged or delivered as an open pull request.
@@ -198,7 +198,7 @@ func place(it Item, last, full *evidence.Run) (Group, []Reason) {
 		state = it.Report.State
 	}
 	switch {
-	// BoardGit says it is merged whoever merged it, so a report or a delivery
+	// Git says it is merged whoever merged it, so a report or a delivery
 	// that has not heard of it yet does not hold it back.
 	case it.Delivery.State == evidence.DeliveryStateMerged || state == "merged" || it.Landed:
 		// A previous merge does not cover new commits or working changes.

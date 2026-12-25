@@ -26,7 +26,7 @@ const (
 	summaryBytes = 4000
 )
 
-// Agents starts and stops agents; internal/launch satisfies it.
+// Agents starts and stops agents; agent.Launcher satisfies it.
 type Agents interface {
 	Start(ctx context.Context, req agent.Request) (evidence.AgentRecord, <-chan evidence.AgentRecord, error)
 	Stop(id string) bool

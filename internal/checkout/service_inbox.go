@@ -19,8 +19,7 @@ type RunReader interface {
 // and leaves out a repository it cannot read with a warning.
 func (s *Service) Inbox(ctx context.Context, projectID string) (Inbox, error) {
 	all := s.checkouts.List()
-	lists := s.lists(ctx)
-	projects := projectsOf(all, lists)
+	projects := projectsOf(all, s.lists(ctx))
 	i := slices.IndexFunc(projects, func(p Project) bool { return p.ID == projectID })
 	if i < 0 {
 		return Inbox{}, fmt.Errorf("%w: unknown project", ErrNotFound)
@@ -29,7 +28,6 @@ func (s *Service) Inbox(ctx context.Context, projectID string) (Inbox, error) {
 	for _, c := range all {
 		byID[c.ID] = c
 	}
-	owners := ownersOf(lists)
 	var rows []Row
 	var warnings []string
 	for _, pr := range projects[i].Repos {
@@ -40,22 +38,20 @@ func (s *Service) Inbox(ctx context.Context, projectID string) (Inbox, error) {
 		if at < 0 {
 			continue
 		}
-		repo, err := s.describe(ctx, all[at], owners)
-		if err == nil {
-			var b Board
-			b, err = s.work(ctx, repo, all)
-			for _, it := range b.Items {
-				last, full := s.runsOf(byID[it.CheckoutID])
-				row := Classify(it, last, full)
-				row.RepoID, row.Repo = pr.ID, pr.Name
-				rows = append(rows, row)
-			}
-			for _, w := range b.Warnings {
-				warnings = append(warnings, fmt.Sprintf("%s: %s", pr.Name, w))
-			}
-		}
+		base, err := s.git.Base(ctx, all[at].Repo)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("%s: cannot read its work: %v", pr.Name, err))
+			continue
+		}
+		items, unread := s.work(ctx, pr.ID, base, all)
+		for _, it := range items {
+			last, full := s.runsOf(byID[it.CheckoutID])
+			row := Classify(it, last, full)
+			row.RepoID, row.Repo = pr.ID, pr.Name
+			rows = append(rows, row)
+		}
+		for _, w := range unread {
+			warnings = append(warnings, fmt.Sprintf("%s: %s", pr.Name, w))
 		}
 	}
 	// Newest first within each group, across repositories.

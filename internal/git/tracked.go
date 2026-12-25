@@ -25,8 +25,8 @@ import (
 // when the file's size does not; git's own packed-refs snapshot and JGit's
 // FileSnapshot rely on the same rule.
 //
-// What depends only on two commits, such as the commits a branch has that
-// its base lacks, never changes and is kept by those commits.
+// What depends only on two commits, such as the files a branch changed
+// since it left its base, never changes and is kept by those commits.
 // Uncommitted changes live in the worktree, not in .git, so they are not
 // tracked here: the reads of them go to git as before.
 type Tracked struct {
@@ -405,23 +405,6 @@ func (t *Tracked) countBranches(ctx context.Context, dir, baseCommit string) err
 		t.keep("divergence\x00"+f[0]+"\x00"+baseCommit, aheadBehind{ahead, behind})
 	}
 	return nil
-}
-
-// Log returns up to limit commits on HEAD in dir that base does not have,
-// newest first.
-func (t *Tracked) Log(ctx context.Context, dir, base string, limit int) ([]Commit, error) {
-	tip, baseCommit, ok := t.tips(ctx, dir, base)
-	if !ok {
-		return t.CLI.Log(ctx, dir, base, limit)
-	}
-	v, err := t.pair("log\x00"+tip+"\x00"+baseCommit+"\x00"+strconv.Itoa(limit), func() (any, error) {
-		return logRange(ctx, dir, baseCommit, tip, limit)
-	})
-	if err != nil {
-		return nil, err
-	}
-	// Callers own what they get; the kept answer is shared.
-	return slices.Clone(v.([]Commit)), nil
 }
 
 // BranchFiles lists up to limit files the branch in dir changed since it

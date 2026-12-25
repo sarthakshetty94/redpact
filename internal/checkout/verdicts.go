@@ -43,14 +43,3 @@ func (v Verdicts) Fill(ctx context.Context, dir string, commits []git.Commit) {
 	}
 	git.JudgeCommits(commits, trees, verdicts)
 }
-
-// Judged is a Service whose graphs carry commit verdicts.
-type Judged struct {
-	*Service
-	Verdicts Verdicts
-}
-
-// Graph is Service.Graph with commit verdicts.
-func (j Judged) Graph(ctx context.Context, id string) (git.Graph, error) {
-	return j.graph(ctx, id, &j.Verdicts)
-}

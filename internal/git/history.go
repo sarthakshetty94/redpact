@@ -357,12 +357,7 @@ func (CLI) File(ctx context.Context, repo, sha, path string) ([]string, bool, er
 // Log returns up to limit commits on HEAD in dir that base does not have,
 // newest first.
 func (CLI) Log(ctx context.Context, dir, base string, limit int) ([]Commit, error) {
-	return logRange(ctx, dir, base, "HEAD", limit)
-}
-
-// logRange is Log up to the commit tip names instead of HEAD.
-func logRange(ctx context.Context, dir, base, tip string, limit int) ([]Commit, error) {
-	out, err := output(ctx, dir, "log", "-z", logFormat, "-n", strconv.Itoa(limit), "--end-of-options", base+".."+tip, "--")
+	out, err := output(ctx, dir, "log", "-z", logFormat, "-n", strconv.Itoa(limit), "--end-of-options", base+"..HEAD", "--")
 	if err != nil {
 		return nil, err
 	}

@@ -44,22 +44,6 @@ func (f fakeFiles) ReadFile(name string) ([]byte, error) {
 	return []byte(data), nil
 }
 
-func TestListAndGet(t *testing.T) {
-	s, _ := newService()
-	ctx := context.Background()
-	list, err := s.List(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []Repo{
-		{ID: "r1", ProjectID: "r1", Name: "r1", Path: "/r1", Base: "main"},
-		{ID: "r2", ProjectID: "r2", Name: "r2", Path: "/r2", Base: ""},
-	}
-	if !slices.Equal(list, want) {
-		t.Fatalf("List = %+v, want %+v", list, want)
-	}
-}
-
 func TestGraph(t *testing.T) {
 	s, fg := newService()
 	fg.branches = []git.Branch{
@@ -72,17 +56,14 @@ func TestGraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.RepoID != "r1" || g.Repo != "r1" || g.Base != "main" || fg.limit != git.MaxCommits {
-		t.Fatalf("graph = %+v, limit %d", g, fg.limit)
+	if g.RepoID != "r1" || fg.graphed != "/r1" || fg.limit != git.MaxCommits {
+		t.Fatalf("graph = %+v, read in %q limit %d", g, fg.graphed, fg.limit)
 	}
-	ids := map[string]string{}
-	for _, b := range g.Branches {
-		if b.CheckoutID != nil {
-			ids[b.Name] = *b.CheckoutID
-		}
+	if len(g.Commits) != 1 || g.Commits[0].SHA != sha || !slices.Equal(g.Branches, fg.branches) {
+		t.Fatalf("graph = %+v, want git's commit and branches", g)
 	}
-	if len(ids) != 2 || ids["main"] != "c3" || ids["feature"] != "c1" {
-		t.Fatalf("checkout IDs by branch = %v, want main→c3 and feature→c1 only", ids)
+	if _, err := s.Graph(context.Background(), "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Graph(nope) error = %v, want ErrNotFound", err)
 	}
 }
 
@@ -171,14 +152,14 @@ func TestProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Project{
-		{ID: "r1", Name: "r1", StackRepoID: "r1", RepoIDs: []string{"r1"}},
-		{ID: "r2", Name: "r2", StackRepoID: "r2", RepoIDs: []string{"r2"}},
+		{ID: "r1", Name: "r1", Repos: []ProjectRepo{{ID: "r1", Name: "r1", Path: "/r1", Known: true}}},
+		{ID: "r2", Name: "r2", Repos: []ProjectRepo{{ID: "r2", Name: "r2", Path: "/r2", Known: true}}},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("Projects = %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i].ID != want[i].ID || got[i].Name != want[i].Name || got[i].StackRepoID != want[i].StackRepoID || !slices.Equal(got[i].RepoIDs, want[i].RepoIDs) {
+		if got[i].ID != want[i].ID || got[i].Name != want[i].Name || !slices.Equal(got[i].Repos, want[i].Repos) {
 			t.Fatalf("Projects[%d] = %+v, want %+v", i, got[i], want[i])
 		}
 	}
@@ -239,34 +220,43 @@ func TestTests(t *testing.T) {
 	}
 }
 
+// board reads a repository's board on its own: the inbox sorts and groups
+// what it holds.
+func board(t *testing.T, s *Service, id string) ([]Item, []string) {
+	t.Helper()
+	all := s.checkouts.List()
+	c, err := findCheckout(id, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, err := s.git.Base(t.Context(), c.Repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.work(t.Context(), id, base, all)
+}
+
 // A repository's board holds its checkouts off the base: not the base
 // branch itself and not a checkout that is gone.
 func TestWork(t *testing.T) {
 	s, fg := newService()
-	ctx := context.Background()
-	b, err := s.Work(ctx, "r1")
-	if err != nil {
-		t.Fatal(err)
+	items, warnings := board(t, s, "r1")
+	if len(warnings) != 0 {
+		t.Fatalf("warnings = %q, want none", warnings)
 	}
-	if b.Repo != "r1" || b.Base != "main" {
-		t.Fatalf("board = %+v", b)
+	if len(items) != 1 || items[0].CheckoutID != "c1" || items[0].Base != "main" {
+		t.Fatalf("items = %+v, want c1 only", items)
 	}
-	if len(b.Items) != 1 || b.Items[0].CheckoutID != "c1" || b.Items[0].Base != "main" {
-		t.Fatalf("items = %+v, want c1 only", b.Items)
-	}
-	if fg.logged != "/wt/c1 main" || fg.working != "/wt/c1" {
-		t.Fatalf("read log %q and changes %q, want /wt/c1", fg.logged, fg.working)
+	if fg.working != "/wt/c1" {
+		t.Fatalf("read changes %q, want /wt/c1", fg.working)
 	}
 	// The files the branch's commits changed since it left the base.
-	if want := []git.FileStat{{Path: "a.go", Insertions: 3, Deletions: 1}}; !reflect.DeepEqual(b.Items[0].Files, want) || fg.branched != "/wt/c1 main" {
-		t.Fatalf("files = %+v from %q, want %+v from /wt/c1 main", b.Items[0].Files, fg.branched, want)
+	if want := []git.FileStat{{Path: "a.go", Insertions: 3, Deletions: 1}}; !reflect.DeepEqual(items[0].Files, want) || fg.branched != "/wt/c1 main" {
+		t.Fatalf("files = %+v from %q, want %+v from /wt/c1 main", items[0].Files, fg.branched, want)
 	}
 	// Without a base there is nothing to be off.
-	if b, err := s.Work(ctx, "r2"); err != nil || len(b.Items) != 0 {
-		t.Fatalf("Work(r2) = %+v, %v; want no items", b, err)
-	}
-	if _, err := s.Work(ctx, "nope"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Work(nope) error = %v, want ErrNotFound", err)
+	if items, warnings := board(t, s, "r2"); len(items) != 0 || len(warnings) != 0 {
+		t.Fatalf("board of r2 = %+v, %q; want no items", items, warnings)
 	}
 }
 
@@ -291,31 +281,31 @@ func (f fakeCheckouts) Locate(id string) (evidence.Checkout, bool) {
 }
 
 type fakeBoardGit struct {
-	// failLog, failWorking and failFiles make Log, WorkingChanges and
-	// BranchFiles fail for that worktree.
-	failLog     string
+	// failWorking and failFiles make WorkingChanges and BranchFiles fail
+	// for that worktree.
 	failWorking string
 	failFiles   string
 	resolved    []string
 	bases       map[string]string
 	branches    []git.Branch
 	limit       int
-	logged      string
+	graphed     string
 	working     string
 	branched    string
 	// starts are where each worktree's branch was made and its tip.
 	starts map[string][2]string
-	// onLog runs inside Log; the board reads checkouts at once, so the
-	// fields above and the count are kept under mu.
-	onLog func(dir string)
-	mu    sync.Mutex
-	nlogs int
+	// onWorking runs inside WorkingChanges; the board reads checkouts at
+	// once, so the fields above and the count are kept under mu.
+	onWorking func(dir string)
+	mu        sync.Mutex
+	nworking  int
 }
 
-func (g *fakeBoardGit) logs() int {
+// reads counts the checkouts read for boards.
+func (g *fakeBoardGit) reads() int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.nlogs
+	return g.nworking
 }
 
 func (g *fakeBoardGit) BranchFiles(_ context.Context, dir, base string, _ int) ([]git.FileStat, error) {
@@ -343,7 +333,7 @@ func (g *fakeBoardGit) Checkout(_ context.Context, dir string) (string, string, 
 }
 
 func (g *fakeBoardGit) Graph(_ context.Context, repo string, limit int) ([]git.Commit, []git.Branch, bool, error) {
-	g.limit = limit
+	g.graphed, g.limit = repo, limit
 	return []git.Commit{{SHA: sha}}, slices.Clone(g.branches), false, nil
 }
 
@@ -374,21 +364,6 @@ func (g *fakeBoardGit) Image(_ context.Context, repo, blob string) ([]byte, bool
 	return []byte("png"), blob == sha, nil
 }
 
-func (g *fakeBoardGit) Log(_ context.Context, dir, base string, limit int) ([]git.Commit, error) {
-	g.mu.Lock()
-	g.logged = dir + " " + base
-	g.nlogs++
-	hook := g.onLog
-	g.mu.Unlock()
-	if hook != nil {
-		hook(dir)
-	}
-	if dir == g.failLog {
-		return nil, errors.New("git log failed")
-	}
-	return []git.Commit{{SHA: sha}}, nil
-}
-
 func (g *fakeBoardGit) BranchChanges(_ context.Context, dir, base string, limit int) (git.Changes, error) {
 	g.branched, g.limit = dir+" "+base, limit
 	return git.Changes{Files: []git.FileChange{}}, nil
@@ -397,7 +372,12 @@ func (g *fakeBoardGit) BranchChanges(_ context.Context, dir, base string, limit 
 func (g *fakeBoardGit) WorkingChanges(_ context.Context, dir string, limit int) (git.Changes, error) {
 	g.mu.Lock()
 	g.working, g.limit = dir, limit
+	g.nworking++
+	hook := g.onWorking
 	g.mu.Unlock()
+	if hook != nil {
+		hook(dir)
+	}
 	if dir == g.failWorking {
 		return git.Changes{}, errors.New("git status failed")
 	}
@@ -421,12 +401,12 @@ func TestMergedWorkSurvivesMissingWorktree(t *testing.T) {
 	c := &s.checkouts.(fakeCheckouts)[0]
 	c.Report = &evidence.ReportRef{ID: c.ID, State: evidence.ReportStateMerged}
 	c.Delivery = &evidence.Delivery{State: evidence.DeliveryStateMerged}
-	fg.failLog = c.Path
+	fg.failWorking = c.Path
 	for _, repo := range []string{"/r1", ""} {
 		c.Repo = repo
-		b, err := s.Work(t.Context(), "r1")
-		if err != nil || len(b.Items) != 1 || b.Items[0].Report != c.Report {
-			t.Fatalf("missing merged report: %+v, %v", b, err)
+		items, _ := board(t, s, "r1")
+		if len(items) != 1 || items[0].Report != c.Report {
+			t.Fatalf("missing merged report: %+v", items)
 		}
 	}
 }

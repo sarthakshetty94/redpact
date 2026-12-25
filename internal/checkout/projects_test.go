@@ -68,7 +68,7 @@ func TestProjectsFromLists(t *testing.T) {
 	}
 	shop, r2 := got[0], got[1]
 	web := evidence.RepoID("/src/web")
-	if shop.ID != "shop" || shop.Name != "shop" || !shop.Listed || shop.StackRepoID != "r1" || !slices.Equal(shop.RepoIDs, []string{"r1", web}) {
+	if shop.ID != "shop" || shop.Name != "shop" || !shop.Listed {
 		t.Fatalf("shop = %+v", shop)
 	}
 	wantRepos := []ProjectRepo{
@@ -78,12 +78,8 @@ func TestProjectsFromLists(t *testing.T) {
 	if !slices.Equal(shop.Repos, wantRepos) {
 		t.Fatalf("shop repos = %+v, want %+v", shop.Repos, wantRepos)
 	}
-	if r2.ID != "r2" || r2.Listed || !slices.Equal(r2.RepoIDs, []string{"r2"}) || !slices.Equal(r2.Repos, []ProjectRepo{{ID: "r2", Name: "r2", Path: "/r2", Known: true}}) {
+	if r2.ID != "r2" || r2.Listed || !slices.Equal(r2.Repos, []ProjectRepo{{ID: "r2", Name: "r2", Path: "/r2", Known: true}}) {
 		t.Fatalf("r2 = %+v", r2)
-	}
-	list, err := s.List(ctx)
-	if err != nil || list[0].ProjectID != "shop" || list[1].ProjectID != "r2" {
-		t.Fatalf("List = %+v, %v", list, err)
 	}
 }
 
@@ -225,12 +221,9 @@ func (f fakeAgents) Running(checkout string) string { return f[checkout] }
 func TestWorkFillsAgentState(t *testing.T) {
 	s, _ := newService()
 	s.Agents = fakeAgents{"c1": "a1"}
-	b, err := s.Work(context.Background(), "r1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(b.Items) != 1 || b.Items[0].AgentState != AgentStateWorking || b.Items[0].AgentID != "a1" {
-		t.Fatalf("items = %+v", b.Items)
+	items, _ := board(t, s, "r1")
+	if len(items) != 1 || items[0].AgentState != AgentStateWorking || items[0].AgentID != "a1" {
+		t.Fatalf("items = %+v", items)
 	}
 }
 
@@ -263,7 +256,7 @@ func TestInboxListsCheckoutsOnce(t *testing.T) {
 }
 
 func TestInboxSkipsARepositoryItCannotRead(t *testing.T) {
-	git := &fakeBoardGit{bases: map[string]string{"/r1": "main"}, failLog: "/wt/c1"}
+	git := &fakeBoardGit{bases: map[string]string{"/r1": "main"}, failWorking: "/wt/c1"}
 	checkouts := fakeCheckouts{
 		{ID: "c1", RepoID: "r1", Repo: "/r1", Path: "/wt/c1", Branch: "a"},
 		{ID: "c3", RepoID: "r3", Repo: "/src/web", Path: "/wt/c3", Branch: "b"},
@@ -350,7 +343,6 @@ func TestWorkSkipsACheckoutItCannotRead(t *testing.T) {
 		fail func(g *fakeBoardGit, path string)
 		err  string
 	}{
-		{"log", func(g *fakeBoardGit, p string) { g.failLog = p }, "git log failed"},
 		{"working changes", func(g *fakeBoardGit, p string) { g.failWorking = p }, "git status failed"},
 		{"branch files", func(g *fakeBoardGit, p string) { g.failFiles = p }, "git diff failed"},
 	} {
@@ -364,15 +356,12 @@ func TestWorkSkipsACheckoutItCannotRead(t *testing.T) {
 			s := NewService(git, fakeFiles{}, checkouts)
 			s.Lists = fakeLists{"shop": shopList}
 
-			b, err := s.Work(context.Background(), "r1")
-			if err != nil {
-				t.Fatalf("Work error = %v, want the board without the checkout", err)
+			items, warnings := board(t, s, "r1")
+			if len(items) != 1 || items[0].CheckoutID != "ok" {
+				t.Fatalf("board items = %+v, want only the healthy checkout", items)
 			}
-			if len(b.Items) != 1 || b.Items[0].CheckoutID != "ok" {
-				t.Fatalf("board items = %+v, want only the healthy checkout", b.Items)
-			}
-			if len(b.Warnings) != 1 || !strings.Contains(b.Warnings[0], "/wt/gone") || !strings.Contains(b.Warnings[0], tc.err) {
-				t.Fatalf("board warnings = %q, want one naming /wt/gone and %q", b.Warnings, tc.err)
+			if len(warnings) != 1 || !strings.Contains(warnings[0], "/wt/gone") || !strings.Contains(warnings[0], tc.err) {
+				t.Fatalf("board warnings = %q, want one naming /wt/gone and %q", warnings, tc.err)
 			}
 
 			in, err := s.Inbox(context.Background(), "shop")
@@ -389,16 +378,16 @@ func TestWorkSkipsACheckoutItCannotRead(t *testing.T) {
 	}
 }
 
-// A board every checkout of which reads well says so with no warnings, as
+// An inbox every checkout of which reads well says so with no warnings, as
 // an empty list rather than null.
-func TestWorkHasNoWarningsWhenAllRead(t *testing.T) {
+func TestInboxHasNoWarningsWhenAllRead(t *testing.T) {
 	s, _ := newService()
-	b, err := s.Work(context.Background(), "r1")
+	in, err := s.Inbox(context.Background(), "r1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Warnings == nil || len(b.Warnings) != 0 {
-		t.Fatalf("warnings = %#v, want an empty list", b.Warnings)
+	if len(in.Rows) != 1 || in.Warnings == nil || len(in.Warnings) != 0 {
+		t.Fatalf("inbox = %#v, want one row and an empty list of warnings", in)
 	}
 }
 
@@ -420,12 +409,12 @@ func TestWorkSeesBranchesMergedByGit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			git := &fakeBoardGit{bases: map[string]string{"/r1": "main"}, starts: map[string][2]string{"/wt/c1": {tt.start, tt.tip}}}
 			checkouts := fakeCheckouts{{ID: "c1", RepoID: "r1", Repo: "/r1", Path: "/wt/c1", Branch: "feature", Ahead: tt.ahead}}
-			b, err := NewService(git, fakeFiles{}, checkouts).Work(context.Background(), "r1")
-			if err != nil || len(b.Items) != 1 {
-				t.Fatalf("Work = %+v, %v", b, err)
+			items, warnings := board(t, NewService(git, fakeFiles{}, checkouts), "r1")
+			if len(items) != 1 || len(warnings) != 0 {
+				t.Fatalf("board = %+v, %q", items, warnings)
 			}
-			if b.Items[0].Landed != tt.want {
-				t.Fatalf("landed = %v, want %v", b.Items[0].Landed, tt.want)
+			if items[0].Landed != tt.want {
+				t.Fatalf("landed = %v, want %v", items[0].Landed, tt.want)
 			}
 		})
 	}

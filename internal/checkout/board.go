@@ -23,16 +23,6 @@ const (
 // ActiveWindow is how recent a change must be for Editing.
 const ActiveWindow = 2 * time.Minute
 
-// Board is every agent checkout Redpact knows.
-type Board struct {
-	Repo  string `json:"repo"`
-	Base  string `json:"base"`
-	Items []Item `json:"items"`
-	// Warnings name checkouts left off the board because git could not
-	// read them, such as one whose folder was deleted.
-	Warnings []string `json:"warnings"`
-}
-
 // Item is one checkout on the board.
 type Item struct {
 	CheckoutID string `json:"checkoutId"`
@@ -49,9 +39,7 @@ type Item struct {
 	// Delivery is where the merge manager stands with the work; its state
 	// is none when nothing was asked.
 	Delivery evidence.Delivery `json:"delivery"`
-	// ForkedFrom is the base commit the branch left from, when known.
-	ForkedFrom string `json:"forkedFrom"`
-	Ahead      *int   `json:"ahead" tstype:"number | null,required"`
+	Ahead    *int              `json:"ahead" tstype:"number | null,required"`
 	// Landed: the branch's own commits are on its base (git.Landed),
 	// merged through Redpact or not.
 	Landed        bool                `json:"landed"`
@@ -72,9 +60,8 @@ type Uncommitted struct {
 	At         time.Time `json:"at"`
 }
 
-// NewItem builds a checkout's item from its commits since the base, newest
-// first, and its uncommitted changes.
-func NewItem(c evidence.Checkout, base string, commits []git.Commit, working git.Changes) Item {
+// NewItem builds a checkout's item from its uncommitted changes.
+func NewItem(c evidence.Checkout, base string, working git.Changes) Item {
 	it := Item{
 		CheckoutID:    c.ID,
 		Path:          c.Path,
@@ -93,12 +80,6 @@ func NewItem(c evidence.Checkout, base string, commits []git.Commit, working git
 	}
 	if c.Delivery != nil {
 		it.Delivery = c.Delivery.Whole()
-	}
-	if len(commits) > 0 {
-		first := commits[len(commits)-1]
-		if len(first.Parents) > 0 {
-			it.ForkedFrom = first.Parents[0]
-		}
 	}
 	if len(working.Files) > 0 {
 		// The files say when they changed; a worktree with only deletions

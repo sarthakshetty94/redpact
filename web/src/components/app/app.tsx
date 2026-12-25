@@ -114,7 +114,7 @@ export function App({ read = readApi, write = writeApi, initialCheckout = "" }: 
     setProjectId(project.id);
   }
   const scope = link ? "All" : filter;
-  // The whole inbox, not ?scope=unmerged: the worktree being looked at stays
+  // The whole inbox, filtered here: the worktree being looked at stays
   // in Unmerged after it is merged, so its row has to arrive with the rest.
   const inbox = useResource<{ rows: Tree[] }>(read, project ? "projects/" + escapeId(project.id) + "/inbox" : "", revision);
   const trees = (inbox.data?.rows ?? []).filter((t) => scope === "All" || !isMerged(t) || t.checkoutId === checkout);

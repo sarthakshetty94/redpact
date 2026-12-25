@@ -97,19 +97,6 @@ export type AgentState = typeof AgentStateIdle | typeof AgentStateEditing | type
  */
 export const ActiveWindow = 2 * 60e9;
 /**
- * Board is every agent checkout Redpact knows.
- */
-export interface Board {
-  repo: string;
-  base: string;
-  items: Item[];
-  /**
-   * Warnings name checkouts left off the board because git could not
-   * read them, such as one whose folder was deleted.
-   */
-  warnings: string[];
-}
-/**
  * Item is one checkout on the board.
  */
 export interface Item {
@@ -135,10 +122,6 @@ export interface Item {
    * is none when nothing was asked.
    */
   delivery: evidence.Delivery;
-  /**
-   * ForkedFrom is the base commit the branch left from, when known.
-   */
-  forkedFrom: string;
   ahead: number | null;
   /**
    * Landed: the branch's own commits are on its base (git.Landed),
@@ -320,25 +303,6 @@ export interface Inbox {
 // source: project.go
 
 /**
- * Repo is a repository Redpact knows through one of its checkouts.
- */
-export interface Repo {
-  id: string;
-  projectId: string;
-  /**
-   * Name is the main worktree's folder name.
-   */
-  name: string;
-  /**
-   * Path is the main worktree's path.
-   */
-  path: string;
-  /**
-   * Base is the branch work is merged into, or "" when it has none.
-   */
-  base: string;
-}
-/**
  * BaseChoice is a repository's base branch and the branches it can be.
  */
 export interface BaseChoice {
@@ -372,12 +336,6 @@ export interface Project {
    * Listed is true for a project kept in a service list.
    */
   listed: boolean;
-  /**
-   * StackRepoID is the project's first repository with a known checkout,
-   * or its first repository; the web reads it until it reads Repos.
-   */
-  stackRepoId: string;
-  repoIds: string[];
   repos: ProjectRepo[];
 }
 /**

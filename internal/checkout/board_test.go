@@ -24,25 +24,14 @@ func checkout() evidence.Checkout {
 func TestNewItem(t *testing.T) {
 	tests := []struct {
 		name            string
-		commits         []git.Commit
 		working         []git.FileChange
 		changedAt       time.Time
 		wantTitle       string
-		wantForkedFrom  string
 		wantUncommitted *Uncommitted
 	}{
 		{
-			name:      "no commits, clean",
+			name:      "clean, titled by the branch",
 			wantTitle: "feature/search",
-		},
-		{
-			name: "titled by the branch, not its first commit",
-			commits: []git.Commit{
-				{SHA: "c2", Parents: []string{"c1"}, Message: "Rank by score"},
-				{SHA: "c1", Parents: []string{"b0"}, Message: "Add search index"},
-			},
-			wantTitle:      "feature/search",
-			wantForkedFrom: "b0",
 		},
 		{
 			name: "uncommitted changes are counted",
@@ -63,12 +52,12 @@ func TestNewItem(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			it := NewItem(checkout(), "main", tt.commits, git.Changes{Files: tt.working, ChangedAt: tt.changedAt})
+			it := NewItem(checkout(), "main", git.Changes{Files: tt.working, ChangedAt: tt.changedAt})
 			if it.CheckoutID != "c1" || it.Path != "/wt/c1" || it.Branch != "feature/search" || it.Base != "main" {
 				t.Fatalf("item = %+v", it)
 			}
-			if it.Title != tt.wantTitle || it.ForkedFrom != tt.wantForkedFrom {
-				t.Fatalf("title %q forkedFrom %q, want %q %q", it.Title, it.ForkedFrom, tt.wantTitle, tt.wantForkedFrom)
+			if it.Title != tt.wantTitle {
+				t.Fatalf("title %q, want %q", it.Title, tt.wantTitle)
 			}
 			if *it.Ahead != 2 || *it.Behind != 1 || it.Verdict.State != "ready" || !it.UpdatedAt.Equal(at) {
 				t.Fatalf("checkout facts not carried: %+v", it)
@@ -86,7 +75,7 @@ func TestNewItem(t *testing.T) {
 func TestItemCarriesTheDelivery(t *testing.T) {
 	c := checkout()
 	c.Delivery = &evidence.Delivery{State: evidence.DeliveryStateMerged, How: evidence.HowMerge, Into: "main", Commit: "m1"}
-	it := NewItem(c, "main", nil, git.Changes{})
+	it := NewItem(c, "main", git.Changes{})
 	if it.Delivery.State != evidence.DeliveryStateMerged || it.Delivery.Commit != "m1" || it.Delivery.Conflicts == nil {
 		t.Fatalf("delivery = %+v, want the checkout's with a list of conflicts", it.Delivery)
 	}
@@ -94,7 +83,7 @@ func TestItemCarriesTheDelivery(t *testing.T) {
 
 // The web reads a list, never null, for an item's files.
 func TestItemJSON(t *testing.T) {
-	b, err := json.Marshal(NewItem(checkout(), "main", nil, git.Changes{}))
+	b, err := json.Marshal(NewItem(checkout(), "main", git.Changes{}))
 	if err != nil {
 		t.Fatal(err)
 	}

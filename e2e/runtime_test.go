@@ -36,9 +36,15 @@ func TestRuntime(t *testing.T) {
 
 	dir := fixture(t, "go-basic")
 	writeFile(t, dir, "calc/env_test.go", "package calc\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestEnv(t *testing.T) {\n\tif os.Getenv(\"REDPACT_E2E_TOKEN\") != \"\" {\n\t\tt.Fatal(\"a secret reached the test\")\n\t}\n}\n")
-	// A commit gives the API some history to read.
+	// A commit gives the API some history to read; one more on a branch of
+	// its own gives the report work to tell about.
 	gitIn(t, dir, "add", "-A")
 	gitIn(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "fixture")
+	gitIn(t, dir, "branch", "-M", "main")
+	gitIn(t, dir, "checkout", "-q", "-b", "feature")
+	writeFile(t, dir, "feature.txt", "a feature\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "feature")
 	calc := filepath.Join(dir, "calc")
 	// Only a full run can be ready.
 	r := redpact(t, calc, env, "test", "--full")
@@ -68,39 +74,56 @@ func TestRuntime(t *testing.T) {
 	if got.ID != out.ID || len(got.Tests) != 1 || got.Tests[0].Name != "unit" || got.Tests[0].Result != "passed" {
 		t.Fatalf("API run = %+v, want the run with its passed test", got)
 	}
-	var checkouts []struct{ ID, LastRunID string }
-	get(t, info, "/api/v1/checkouts", &checkouts)
-	if len(checkouts) != 1 || checkouts[0].LastRunID != out.ID {
-		t.Fatalf("checkouts = %+v, want one with the run", checkouts)
+	var projects []struct {
+		ID    string
+		Repos []struct{ ID string }
+	}
+	get(t, info, "/api/v1/projects", &projects)
+	if len(projects) != 1 || len(projects[0].Repos) != 1 {
+		t.Fatalf("projects = %+v, want one with one repository", projects)
+	}
+	repo := projects[0].Repos[0].ID
+	var inbox struct {
+		Rows []struct{ CheckoutID, Branch, Base string }
+	}
+	get(t, info, "/api/v1/projects/"+projects[0].ID+"/inbox", &inbox)
+	if len(inbox.Rows) != 1 || inbox.Rows[0].Branch != "feature" || inbox.Rows[0].Base != "main" {
+		t.Fatalf("inbox = %+v, want the feature branch off main", inbox)
+	}
+	checkoutID := inbox.Rows[0].CheckoutID
+	var checkout struct{ LastRunID string }
+	get(t, info, "/api/v1/checkouts/"+checkoutID, &checkout)
+	if checkout.LastRunID != out.ID {
+		t.Fatalf("checkout = %+v, want the run", checkout)
 	}
 
 	// The repository's history is readable through its repo ID.
-	var repos []struct{ ID, Base string }
-	get(t, info, "/api/v1/repos", &repos)
-	if len(repos) != 1 || repos[0].Base == "" {
-		t.Fatalf("repos = %+v, want one with a base", repos)
-	}
 	var graph struct {
 		Commits  []struct{ SHA, Message string }
-		Branches []struct{ Name, CheckoutID string }
+		Branches []struct{ Name, SHA string }
 	}
-	get(t, info, "/api/v1/repos/"+repos[0].ID+"/graph", &graph)
-	if len(graph.Commits) != 1 || graph.Commits[0].Message != "fixture" || len(graph.Branches) != 1 || graph.Branches[0].CheckoutID != checkouts[0].ID {
-		t.Fatalf("graph = %+v, want the fixture commit on the checkout's branch", graph)
+	get(t, info, "/api/v1/repos/"+repo+"/graph", &graph)
+	if len(graph.Commits) != 2 || graph.Commits[0].Message != "feature" || graph.Commits[1].Message != "fixture" || len(graph.Branches) != 2 {
+		t.Fatalf("graph = %+v, want both commits and branches", graph)
+	}
+	for _, b := range graph.Branches {
+		if want := map[string]string{"feature": graph.Commits[0].SHA, "main": graph.Commits[1].SHA}[b.Name]; b.SHA != want {
+			t.Fatalf("branch %s is at %s, want %s", b.Name, b.SHA, want)
+		}
 	}
 	type change struct {
 		Path, Status string
 		New          []string
 	}
 	var changes struct{ Files []change }
-	get(t, info, "/api/v1/repos/"+repos[0].ID+"/commits/"+graph.Commits[0].SHA+"/changes", &changes)
+	get(t, info, "/api/v1/repos/"+repo+"/commits/"+graph.Commits[1].SHA+"/changes", &changes)
 	if !slices.ContainsFunc(changes.Files, func(f change) bool {
 		return f.Path == "calc/env_test.go" && f.Status == "added" && len(f.New) > 0
 	}) {
 		t.Fatalf("changes = %+v, want calc/env_test.go added with its lines", changes)
 	}
 
-	reportFlow(t, info, env, calc, checkouts[0].ID)
+	reportFlow(t, info, env, calc, checkoutID)
 }
 
 // reportFlow walks a checkout's work report through its states against a
@@ -122,6 +145,10 @@ func reportFlow(t *testing.T, info api.Info, env []string, dir, checkoutID strin
 			Head    string
 			Verdict *struct{ State string }
 			RunID   string
+			Commits []struct {
+				Message string
+				Verdict *string
+			}
 		}
 		ChangeRequests []struct {
 			ID   int
@@ -180,14 +207,8 @@ func reportFlow(t *testing.T, info api.Info, env []string, dir, checkoutID strin
 		t.Fatalf("checkout report = %+v, want the report in review", checkout.Report)
 	}
 	// The commit the run tested carries the run's verdict.
-	var repos []struct{ ID string }
-	get(t, info, "/api/v1/repos", &repos)
-	var graph struct {
-		Commits []struct{ Verdict *string }
-	}
-	get(t, info, "/api/v1/repos/"+repos[0].ID+"/graph", &graph)
-	if len(graph.Commits) != 1 || graph.Commits[0].Verdict == nil || *graph.Commits[0].Verdict != "ready" {
-		t.Fatalf("graph commits = %+v, want the tested commit ready", graph.Commits)
+	if commits := submitted.Facts.Commits; len(commits) != 1 || commits[0].Message != "feature" || commits[0].Verdict == nil || *commits[0].Verdict != "ready" {
+		t.Fatalf("report commits = %+v, want the tested commit ready", commits)
 	}
 
 	// An edit not committed leaves the summary standing: only commits are

@@ -478,8 +478,7 @@ func (r *delivery) repair(ctx context.Context, tested evidence.Run) ([]string, *
 }
 
 // holds checks that the delivery is still what the person asked for: the
-// report's version, on the commit the worktree held then, with no change
-// request of theirs since.
+// report's version, on the commit the worktree held then.
 func (r *delivery) holds(ctx context.Context) *evidence.Delivery {
 	stored, now, err := r.deps.Reports.Stored(ctx, r.job.checkout.ID)
 	if err != nil {

@@ -143,7 +143,8 @@ lives as they do. **Start** brings up the services it uses too, and **Stop**
 stops the worktree's services with it and keeps their data; services a test
 run is using stay up. A run that removes or replaces the services, as every
 full run does, takes the app down with them, and it stays down until someone
-starts it again. Both stop an hour after the app was started or the worktree
+starts it again; an app that was being built for a commit then may still come
+back. Both stop an hour after the app was started or the worktree
 last ran its tests, and go with the worktree's other containers.
 
 ### The base branch app

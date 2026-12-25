@@ -53,12 +53,12 @@ type ResultOutput struct {
 // adds interrupted.
 var ResultCodes = []string{string(runner.NoWorktree), string(runner.GitMissing), "not_tested", "invalid_request", "uncommitted", "runtime_mismatch", "internal"}
 
-var resultRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
-	string(runner.NoWorktree): {http.StatusUnprocessableEntity},
-	string(runner.GitMissing): {http.StatusServiceUnavailable},
-	"not_tested":              {http.StatusUnprocessableEntity},
-	"invalid_request":         {http.StatusBadRequest},
-	"uncommitted":             {http.StatusConflict},
+var resultRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]int{
+	string(runner.NoWorktree): http.StatusUnprocessableEntity,
+	string(runner.GitMissing): http.StatusServiceUnavailable,
+	"not_tested":              http.StatusUnprocessableEntity,
+	"invalid_request":         http.StatusBadRequest,
+	"uncommitted":             http.StatusConflict,
 }}
 
 // ResultOf is the answer for a report and its web page.

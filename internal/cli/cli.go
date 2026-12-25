@@ -326,10 +326,6 @@ func service(ctx context.Context, args []string, env Env) int {
 	if args[0] == "open" {
 		run = env.Open
 	}
-	if run == nil {
-		fmt.Fprintf(env.Stderr, "redpact %s: not available in this build\n", args[0])
-		return ExitEnv
-	}
 	if err := run(ctx); err != nil {
 		fmt.Fprintf(env.Stderr, "redpact %s: %v\n", args[0], err)
 		return ExitEnv

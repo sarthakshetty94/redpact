@@ -40,11 +40,11 @@ type ExploreRequest struct {
 	Note    string             `json:"note,omitempty"`
 }
 
-// exploreRefusals has no next steps: `redpact explore` prints the
-// message alone.
-var exploreRefusals = refusals{other: http.StatusBadRequest, codes: map[string]refusal{
-	string(runner.ExploreActive):    {status: http.StatusConflict},
-	string(runner.ExploreNotActive): {status: http.StatusConflict},
+// exploreRefusals has no list of codes beside it: `redpact explore` prints
+// the message alone.
+var exploreRefusals = refusals{other: http.StatusBadRequest, codes: map[string]int{
+	string(runner.ExploreActive):    http.StatusConflict,
+	string(runner.ExploreNotActive): http.StatusConflict,
 }}
 
 func (h *handler) explorationState(w http.ResponseWriter, r *http.Request) {
@@ -101,15 +101,10 @@ func (h *handler) exploreRequest(w http.ResponseWriter, r *http.Request) (Explor
 	return req, dir, ok
 }
 
-// exploredDir is the folder of the checkout the path names, when this
-// runtime keeps explorations.
+// exploredDir is the folder of the checkout the path names.
 func (h *handler) exploredDir(w http.ResponseWriter, r *http.Request) (string, bool) {
 	c, ok := h.checkoutAt(w, r)
 	if !ok {
-		return "", false
-	}
-	if h.Explorer == nil {
-		writeJSON(w, http.StatusServiceUnavailable, ExploreOutput{Error: &Problem{Code: "internal", Message: "this runtime cannot keep explorations"}})
 		return "", false
 	}
 	return c.Path, true

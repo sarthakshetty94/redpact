@@ -156,7 +156,7 @@ func (h *handler) clearRepoBase(w http.ResponseWriter, r *http.Request) {
 // moved shared ref: caches drop it and the web reads again.
 func (h *handler) changeBase(w http.ResponseWriter, r *http.Request, branch string) {
 	v, err := h.Repos.SetBase(r.Context(), r.PathValue("repo"), branch)
-	if err == nil && h.Events != nil {
+	if err == nil {
 		h.Events.Publish(evidence.Event{Type: evidence.CheckoutChanged, At: h.Now().UTC()})
 	}
 	writeGit(w, v, err)

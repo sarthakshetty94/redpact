@@ -13,20 +13,14 @@ import (
 // This file holds what every command routed through the runtime shares:
 // its table of error codes, the way its client asks, and its paths.
 
-// refusals are the error codes a command answers with and the HTTP status
-// of each. One table serves the runtime's answer and the client's own
+// refusals are the HTTP statuses of the error codes a command answers
+// with. One table serves the runtime's answer and the client's own
 // refusals, so both tell the agent the same; the skill's errors.md says
 // what each code means.
 type refusals struct {
-	// other is the status of a code the table gives none.
+	// other is the status of a code that is not in codes.
 	other int
-	codes map[string]refusal
-}
-
-// refusal is how a command answers one error code; a zero status means the
-// table's other.
-type refusal struct {
-	status int
+	codes map[string]int
 }
 
 // answer is the status and problem of a refusal with code.
@@ -40,7 +34,7 @@ func (t refusals) status(code string) int {
 	if code == "internal" {
 		return http.StatusInternalServerError
 	}
-	if s := t.codes[code].status; s != 0 {
+	if s, ok := t.codes[code]; ok {
 		return s
 	}
 	return t.other

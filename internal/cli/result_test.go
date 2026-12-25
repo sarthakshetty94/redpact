@@ -169,10 +169,3 @@ func TestResultInterrupted(t *testing.T) {
 	}
 	assertJSON(t, stdout.Bytes(), `{"ok":false,"error":{"code":"interrupted","message":"interrupted while waiting for the runtime"}}`)
 }
-
-func TestResultWithoutAReporter(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if exit := Run(context.Background(), []string{"result"}, Env{Dir: "/repo", Stdout: &stdout, Stderr: &stderr}); exit != ExitEnv {
-		t.Fatalf("exit code = %d, want %d", exit, ExitEnv)
-	}
-}

@@ -27,17 +27,9 @@ type statusKnown struct {
 	ServicesError string
 }
 
-// StatusCodes are the error codes a status answers with.
+// StatusCodes are the error codes a status answers with. A status the
+// runtime could take is answered with 200, its refusal in the body.
 var StatusCodes = []string{string(runner.NoWorktree), string(runner.GitMissing), string(runner.NotSetup), string(runner.SettingsInvalid), "internal"}
-
-// statusRefusals has no statuses: a status the runtime could take is
-// answered with 200, its refusal in the body.
-var statusRefusals = refusals{codes: map[string]refusal{
-	string(runner.NoWorktree):      {},
-	string(runner.GitMissing):      {},
-	string(runner.NotSetup):        {},
-	string(runner.SettingsInvalid): {},
-}}
 
 // storedStatus is what status tells of a stored report as of the code the
 // worktree holds now; a report nobody wrote to is none.
@@ -120,7 +112,7 @@ func (h *handler) known(ctx context.Context, loaded runner.Loaded, settingsErr e
 		out = storedStatus(stored, now)
 	}
 	ws := loaded.Settings.Workspace
-	if settingsErr != nil || ws == nil || ws.Keep == config.KeepRun || h.Services == nil {
+	if settingsErr != nil || ws == nil || ws.Keep == config.KeepRun {
 		return out
 	}
 	services, err := h.Services.List(ctx, loaded.Root)
@@ -137,20 +129,15 @@ func servicesView(kept runner.KeptServices) ServicesView {
 
 // startServicesRefusals are the codes a start of a session's services
 // answers with.
-var startServicesRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
-	string(runner.SessionBusy):         {http.StatusConflict},
-	string(runner.SessionEngineFailed): {http.StatusServiceUnavailable},
-	string(runner.SessionNotReady):     {},
+var startServicesRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]int{
+	string(runner.SessionBusy):         http.StatusConflict,
+	string(runner.SessionEngineFailed): http.StatusServiceUnavailable,
 }}
 
 // startServices starts the services a person finds stopped, without a run.
 func (h *handler) startServices(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.locatedAt(w, r)
 	if !ok {
-		return
-	}
-	if h.Services == nil {
-		writeError(w, http.StatusServiceUnavailable, "internal", "this runtime cannot start session services")
 		return
 	}
 	// A start goes on in the runtime whether or not the client waits.

@@ -51,18 +51,13 @@ type TestPlan struct {
 	Refused *TestOutput `json:"refused,omitempty"`
 }
 
-var testRefusals = refusals{other: http.StatusUnprocessableEntity, codes: map[string]refusal{
-	string(runner.NoWorktree):      {},
-	string(runner.GitMissing):      {http.StatusServiceUnavailable},
-	string(runner.NotSetup):        {},
-	string(runner.SettingsInvalid): {},
-	string(runner.NoTestsMatched):  {},
-	string(runner.NotSupported):    {},
-	"docker_unavailable":           {http.StatusServiceUnavailable},
+var testRefusals = refusals{other: http.StatusUnprocessableEntity, codes: map[string]int{
+	string(runner.GitMissing): http.StatusServiceUnavailable,
+	"docker_unavailable":      http.StatusServiceUnavailable,
 }}
 
-// TestCodes are the error codes `redpact test` prints; the guide's table
-// explains each to agents.
+// TestCodes are the error codes `redpact test` prints; the skill's
+// errors.md explains each to agents.
 var TestCodes = []string{
 	string(runner.NoWorktree), string(runner.GitMissing), string(runner.NotSetup), string(runner.SettingsInvalid),
 	string(runner.NoTestsMatched), string(runner.NotSupported), "docker_unavailable", "runtime_mismatch", "internal", "interrupted",

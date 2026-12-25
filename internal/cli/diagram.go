@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -47,10 +46,6 @@ func projectDiagram(ctx context.Context, env Env, args []string) int {
 	if err != nil {
 		printJSON(env, api.DiagramUnreadable(err.Error()))
 		return ExitInput
-	}
-	if env.Diagrams == nil {
-		printJSON(env, api.DiagramRefusal(errors.New("diagrams are not available in this build")))
-		return ExitEnv
 	}
 	out, err := env.Diagrams.Diagram(ctx, api.DiagramRequest{Dir: env.Dir, HTML: string(page), File: args[0]})
 	if err != nil {

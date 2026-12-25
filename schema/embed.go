@@ -13,9 +13,6 @@ import (
 	"strings"
 )
 
-// Dialect is the JSON Schema version every schema here is written in.
-const Dialect = "https://json-schema.org/draft/2020-12/schema"
-
 const suffix = ".schema.json"
 
 //go:embed *.schema.json

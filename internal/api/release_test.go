@@ -27,26 +27,22 @@ func TestRelease(t *testing.T) {
 		releaser   fakeReleaser
 		wantStatus int
 		wantErr    string
-		wantNext   string
 	}{
 		{
 			name:       "removes the volume",
 			releaser:   fakeReleaser{released: runner.Released{Worktree: "/wt", Checkout: "c1", Volumes: []string{"redpact-h-c1-ws"}}},
 			wantStatus: http.StatusOK,
-			wantNext:   "fresh copy",
 		},
 		{
 			name:       "nothing to remove",
 			releaser:   fakeReleaser{released: runner.Released{Worktree: "/wt", Checkout: "c1"}},
 			wantStatus: http.StatusOK,
-			wantNext:   "nothing to release",
 		},
 		{
 			name:       "a run is using it",
 			releaser:   fakeReleaser{err: &runner.ReleaseError{Code: runner.ReleaseBusy, Err: errors.New("in use")}},
 			wantStatus: http.StatusConflict,
 			wantErr:    "busy",
-			wantNext:   "Wait for the run",
 		},
 		{
 			name: "removes some, not all",
@@ -57,7 +53,6 @@ func TestRelease(t *testing.T) {
 			},
 			wantStatus: http.StatusInternalServerError,
 			wantErr:    "partial",
-			wantNext:   "again",
 		},
 		{
 			name:       "outside a worktree",
@@ -70,7 +65,6 @@ func TestRelease(t *testing.T) {
 			releaser:   fakeReleaser{err: &runner.ReleaseError{Code: runner.ReleaseEngineFailed, Err: errors.New("cannot connect")}},
 			wantStatus: http.StatusServiceUnavailable,
 			wantErr:    "docker_unavailable",
-			wantNext:   "start Docker",
 		},
 		{
 			name:       "anything else",

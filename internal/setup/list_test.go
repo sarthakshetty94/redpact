@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/wo658/redpact/internal/config"
 )
@@ -91,10 +90,6 @@ func (l fakeLists) LoadListCheck(name string) ([]byte, error) {
 	return data, nil
 }
 
-type projectFixedClock struct{}
-
-func (projectFixedClock) Now() time.Time { return time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC) }
-
 const goodList = `{
   "name": "community",
   "repos": {"channel-api": "/src/channel-api", "web": "/src/web"},
@@ -122,7 +117,6 @@ func newLists() (Lists, rwFiles, fakeLists) {
 			"kafka": {Image: "apache/kafka:4.1", Ports: []int{9092}},
 		}}},
 		Store: store,
-		Clock: projectFixedClock{},
 	}, files, store
 }
 

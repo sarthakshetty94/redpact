@@ -338,10 +338,6 @@ func TestLogAndDivergence(t *testing.T) {
 	if err != nil || ahead != 1 || behind != 1 {
 		t.Fatalf("Divergence = %d, %d, %v; want 1, 1", ahead, behind, err)
 	}
-	fork, err := CLI{}.MergeBase(ctx, wt, "main")
-	if err != nil || fork.SHA != sha["first"] || fork.At.IsZero() {
-		t.Fatalf("MergeBase = %+v, %v; want first", fork, err)
-	}
 }
 
 func TestWorkingChanges(t *testing.T) {

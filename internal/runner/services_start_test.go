@@ -318,9 +318,6 @@ func TestStartRunsAnotherRepositorysAppOnItsServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(got.Names, []string{"mysql", "llm", "api"}) {
-		t.Fatalf("names = %v", got.Names)
-	}
 	want := map[string]string{
 		"MYSQL_HOST": "localhost", "MYSQL_PORT": "50000", "MYSQL_PORT_3306": "50000", "DB_URL": "mysql://localhost:50000/test",
 		"LLM_URL": "http://mock", "API_HOST": "127.0.0.1", "API_PORT": "41001", "API_URL": "http://127.0.0.1:41001",

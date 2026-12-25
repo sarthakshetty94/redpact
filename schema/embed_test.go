@@ -9,6 +9,9 @@ import (
 	"testing"
 )
 
+// dialect is the JSON Schema version every schema here is written in.
+const dialect = "https://json-schema.org/draft/2020-12/schema"
+
 func TestNames(t *testing.T) {
 	if got, want := Names(), []string{"config", "settings", "stack"}; !slices.Equal(got, want) {
 		t.Fatalf("Names() = %v, want %v", got, want)
@@ -34,7 +37,7 @@ func TestRead(t *testing.T) {
 			if err := json.Unmarshal(data, &doc); err != nil {
 				t.Fatalf("not JSON: %v", err)
 			}
-			if doc["title"] != tt.title || doc["$schema"] != Dialect {
+			if doc["title"] != tt.title || doc["$schema"] != dialect {
 				t.Fatalf("title %v, $schema %v", doc["title"], doc["$schema"])
 			}
 			// Schemas are served by the runtime and printed by the CLI,

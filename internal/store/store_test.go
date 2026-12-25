@@ -139,17 +139,6 @@ func TestLogsAndResults(t *testing.T) {
 	}
 }
 
-func TestSaveCheckouts(t *testing.T) {
-	s := New(t.TempDir())
-	if err := s.SaveCheckouts([]evidence.Checkout{{ID: "816fc349d3fa", Path: "/wt"}}); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(s.Dir, "state", "checkouts.json"))
-	if err != nil || !strings.Contains(string(data), `"id":"816fc349d3fa"`) {
-		t.Fatalf("checkouts.json = %s, %v", data, err)
-	}
-}
-
 func TestWriteFileAtomic(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a", "f.json")
 	if err := WriteFileAtomic(path, []byte("one"), 0o600); err != nil {

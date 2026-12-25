@@ -48,6 +48,7 @@ func TestRunReadsResults(t *testing.T) {
 	tests := []struct {
 		name        string
 		results     string
+		wantSpec    config.Results
 		exit        int
 		cases       []evidence.Case
 		readErr     error
@@ -61,6 +62,7 @@ func TestRunReadsResults(t *testing.T) {
 		{
 			name:       "failed cases are written into the log",
 			results:    `{"format": "go-json"}`,
+			wantSpec:   config.Results{Format: config.GoJSON},
 			exit:       1,
 			cases:      failing,
 			wantStatus: Failed, wantRead: true,
@@ -75,6 +77,7 @@ func TestRunReadsResults(t *testing.T) {
 		{
 			name:       "the exit code still decides",
 			results:    `{"format": "go-json"}`,
+			wantSpec:   config.Results{Format: config.GoJSON},
 			exit:       0,
 			cases:      failing,
 			wantStatus: Passed, wantRead: true,
@@ -89,6 +92,7 @@ func TestRunReadsResults(t *testing.T) {
 		{
 			name:       "files are read without the output",
 			results:    `{"format": "junit", "path": "build/*.xml"}`,
+			wantSpec:   config.Results{Format: config.JUnit, Path: "build/*.xml"},
 			exit:       1,
 			readErr:    errors.New("no result files match build/*.xml"),
 			wantStatus: Failed,
@@ -107,7 +111,7 @@ func TestRunReadsResults(t *testing.T) {
 			obs := &logObserver{}
 			s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Results: results,
 				Locals: &fakeLocals{values: map[string]string{"TOKEN": "secret-1"}}}
-			if _, err := s.Test(context.Background(), Request{Dir: root, Observer: obs}); err != nil {
+			if _, err := runTests(context.Background(), s, Request{Dir: root}, nil, obs); err != nil {
 				t.Fatalf("Test: %v", err)
 			}
 			run := obs.finished
@@ -116,6 +120,9 @@ func TestRunReadsResults(t *testing.T) {
 			}
 			if results.dir != root+"/svc" {
 				t.Errorf("results read in %q, want %q", results.dir, root+"/svc")
+			}
+			if results.spec != tt.wantSpec {
+				t.Errorf("results spec = %+v, want %+v", results.spec, tt.wantSpec)
 			}
 			if results.output != tt.wantOutput {
 				t.Errorf("results got output %q, want %q", results.output, tt.wantOutput)
@@ -148,7 +155,7 @@ func TestRunReadsNoResultsWithoutASetting(t *testing.T) {
 	results := &fakeResults{}
 	obs := &logObserver{}
 	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Results: results}
-	if _, err := s.Test(context.Background(), Request{Dir: root, Observer: obs}); err != nil {
+	if _, err := runTests(context.Background(), s, Request{Dir: root}, nil, obs); err != nil {
 		t.Fatalf("Test: %v", err)
 	}
 	if results.dir != "" || obs.finished.CasesRead || obs.finished.ResultsNote != "" {

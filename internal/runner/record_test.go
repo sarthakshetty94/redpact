@@ -278,7 +278,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	files := &fakeRecordFiles{data: map[string][]byte{recordRoot + "/" + config.SettingsFile: []byte(settings)}}
-	exec := &fakeRecordExecutor{files: files}
+	exec := &fakeRecordExecutor{}
 	clock := &fakeClock{now: start}
 	exec.clock = clock
 	h := &harness{
@@ -347,7 +347,6 @@ func (f *fakeRecordFiles) write(path string, data []byte) {
 // fakeRecordExecutor fails unit, passes lint and moves the clock on by a second
 // per command.
 type fakeRecordExecutor struct {
-	files *fakeRecordFiles
 	clock *fakeClock
 	envs  [][]string
 	dirs  []string

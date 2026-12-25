@@ -154,7 +154,6 @@ func setupService(home string, services *runner.Services, engine *docker.Finder)
 		Scanner:  setup.FileScanner{},
 		Runner:   testRunner(home, services, engine),
 		Checks:   store.New(home),
-		Clock:    systemClock{},
 	}
 }
 
@@ -165,7 +164,6 @@ func projectLists(home string, engine *docker.Finder) setup.Lists {
 		Files:   store.FS{},
 		Compose: docker.Reader{Host: engine.Configured()},
 		Store:   store.New(home),
-		Clock:   systemClock{},
 	}
 }
 

@@ -253,7 +253,7 @@ func TestSweep(t *testing.T) {
 			// Pulling the image comes before any container exists.
 			name:      "a queued or running run of the checkout keeps the volume",
 			volumes:   []docker.Volume{workspace("c1", "/repo/gone", old)},
-			runs:      fakeRuns{active: []Run{{ID: "r1", Checkout: "c1", Worktree: "/elsewhere"}}},
+			runs:      fakeRuns{active: []Run{{Checkout: "c1", Worktree: "/elsewhere"}}},
 			sweeps:    2,
 			wantSwept: none(),
 		},
@@ -261,7 +261,7 @@ func TestSweep(t *testing.T) {
 			name:      "a queued or running run in the worktree keeps the volume",
 			volumes:   []docker.Volume{workspace("c1", "/repo/wt", old)},
 			paths:     paths{"/repo/wt": true},
-			runs:      fakeRuns{active: []Run{{ID: "r1", Checkout: "other", Worktree: "/repo/wt"}}},
+			runs:      fakeRuns{active: []Run{{Checkout: "other", Worktree: "/repo/wt"}}},
 			sweeps:    1,
 			wantSwept: none(),
 		},
@@ -417,7 +417,7 @@ func TestRelease(t *testing.T) {
 		{
 			name:     "refuses while a run of the worktree is queued or starting",
 			worktree: sweepRoot{dir: "/repo/wt"},
-			runs:     fakeRuns{active: []Run{{ID: "r1", Checkout: checkout, Worktree: "/repo/wt"}}},
+			runs:     fakeRuns{active: []Run{{Checkout: checkout, Worktree: "/repo/wt"}}},
 			wantCode: ReleaseBusy,
 		},
 		{
@@ -519,7 +519,7 @@ func TestKeptSessionLifecycle(t *testing.T) {
 			engine := &fakeEngine{containers: []docker.Container{ws, db}, volumes: []docker.Volume{workspace("c1", root, now)}}
 			runs := live()
 			if tt.busy {
-				runs.active = []Run{{ID: "queued", Worktree: root}}
+				runs.active = []Run{{Worktree: root}}
 			}
 			s := Sweeper{Home: home, Engine: engine, Runs: runs, Uses: &fakeUses{at: map[string]time.Time{"c1": now.Add(-tt.last)}}, Paths: paths{root: !tt.gone}, Now: func() time.Time { return now }, Merged: func(context.Context, string) (bool, error) { return tt.merged, nil }, TryLock: func(string) (func(), bool, error) { return func() {}, !tt.locked, nil }}
 			for range tt.sweeps {
@@ -684,13 +684,8 @@ func TestRecordedRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Run{{ID: "queued", Checkout: "c1", Worktree: "/wt1"}, {ID: "running", Checkout: "c2", Worktree: "/wt2"}}
+	want := []Run{{Checkout: "c1", Worktree: "/wt1"}, {Checkout: "c2", Worktree: "/wt2"}}
 	if !slices.Equal(active, want) {
 		t.Errorf("Active = %v, want %v", active, want)
-	}
-	// Outside the runtime there is no scheduler; the records still say.
-	r.Scheduler = nil
-	if !r.Live("running") || r.Live("in-scheduler") {
-		t.Error("without a scheduler, Live does not follow the records")
 	}
 }

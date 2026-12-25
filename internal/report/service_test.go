@@ -283,13 +283,6 @@ type fakeGit struct {
 	files   git.DiffStat
 	logged  string
 	diffed  string
-
-	tips map[string]string
-}
-
-// Resolve answers from tips: a revision it does not hold names nothing.
-func (g *fakeGit) Resolve(_ context.Context, _, rev string) (string, error) {
-	return g.tips[rev], nil
 }
 
 // Root answers the worktree root for any folder below it.

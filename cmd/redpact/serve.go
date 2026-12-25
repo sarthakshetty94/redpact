@@ -91,7 +91,7 @@ func newState(ctx, runCtx context.Context, p runtimeConfig, starter *runner.Serv
 	// one tracker answers those reads from a snapshot per repository, so
 	// git starts only when something in it moved.
 	tracked := git.NewTracked()
-	checkouts := checkout.New(tracked, st, systemClock{})
+	checkouts := checkout.New(tracked, systemClock{})
 	checkouts.UseAdded(st)
 	// The web lists checkouts on every event and from every tab; they
 	// share git's answers for a moment, and an event that says a checkout

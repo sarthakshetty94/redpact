@@ -451,7 +451,7 @@ export interface Checkout {
   report: ReportRef | null;
   /**
    * Delivery is the delivery that still stands. It is
-   * worked out when the checkout is read and never cached.
+   * worked out when the checkout is read and never stored.
    */
   delivery?: Delivery;
   queuePosition: number | null;

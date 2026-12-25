@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -133,18 +132,17 @@ func (h *handler) planTests(w http.ResponseWriter, r *http.Request) {
 }
 
 // runRequest creates a run of what `redpact test` names, with the
-// variables the CLI sends. Empty, it runs the whole default list.
+// variables the CLI sends.
 type runRequest struct {
 	Names []string `json:"names,omitempty"`
 	// Scope is change or full; names, when given, win.
-	Scope config.Scope `json:"scope,omitempty"`
+	Scope config.Scope `json:"scope"`
 	Env   []string     `json:"env,omitempty"`
 }
 
 func (h *handler) createRun(w http.ResponseWriter, r *http.Request) {
 	var req runRequest
-	// No body at all is an empty request.
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
@@ -153,12 +151,9 @@ func (h *handler) createRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Scope {
-	case "":
-		// Clients from before scopes asked for the whole default list.
-		req.Scope = config.ScopeFull
 	case config.ScopeChange, config.ScopeFull:
 	default:
-		writeError(w, http.StatusBadRequest, "invalid_request", "scope must be change or full; pass names to run named tests")
+		writeError(w, http.StatusBadRequest, "invalid_request", "scope must be change or full, also when names are given")
 		return
 	}
 	// The run belongs to the runtime, not to this request.

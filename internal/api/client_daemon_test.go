@@ -39,7 +39,7 @@ func TestInfoFile(t *testing.T) {
 	if _, err := ReadInfo(home); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("ReadInfo without a runtime: err = %v, want not exist", err)
 	}
-	info := Info{Version: "1", PID: 42, Addr: "127.0.0.1:1", Token: "t", StartedAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
+	info := Info{Version: "1", PID: 42, Addr: "127.0.0.1:1", Token: "t"}
 	if err := WriteInfo(home, info); err != nil {
 		t.Fatal(err)
 	}

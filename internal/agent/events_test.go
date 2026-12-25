@@ -51,27 +51,22 @@ func TestStartPublishes(t *testing.T) {
 	}
 
 	var types []evidence.EventType
-	var items []evidence.AgentItem
 	for _, e := range events.list {
 		types = append(types, e.Type)
 		if e.AgentID != first.ID || e.CheckoutID != "c1" {
 			t.Fatalf("event %+v names another agent or checkout", e)
 		}
-		items = append(items, e.Items...)
 	}
 	wantTypes := []evidence.EventType{evidence.AgentStarted, evidence.AgentOutput, evidence.AgentOutput, evidence.AgentFinished}
 	if !slices.Equal(types, wantTypes) {
 		t.Fatalf("event types = %v, want %v", types, wantTypes)
 	}
 	wantItems := []evidence.AgentItem{{Kind: evidence.ItemKindText, Text: "Looking."}, {Kind: evidence.ItemKindTool, Tool: "Read", Text: "a.go"}, {Kind: evidence.ItemKindText, Text: "It expects 10."}}
-	if !slices.Equal(items, wantItems) {
+	if items := Output(last, store.logs[first.ID].Bytes()); !slices.Equal(items, wantItems) {
 		t.Fatalf("items = %+v, want %+v", items, wantItems)
 	}
-	if a := events.list[0].Agent; a == nil || a.State != evidence.AgentStateRunning {
-		t.Fatalf("agent.started carries %+v", a)
-	}
-	if a := events.list[3].Agent; a == nil || a.State != evidence.AgentStateExited {
-		t.Fatalf("agent.finished carries %+v", a)
+	if len(store.saved) != 2 || store.saved[0].State != evidence.AgentStateRunning || store.saved[1].State != evidence.AgentStateExited {
+		t.Fatalf("saved %+v, want the agent running, then exited", store.saved)
 	}
 }
 
@@ -83,17 +78,22 @@ func TestStartPublishesThinkingOnce(t *testing.T) {
 		return 0, true, nil
 	}
 	events := &fakeEvents{}
-	s := newService(&fakeExec{run: run}, &fakeStore{}, "")
+	store := &fakeStore{}
+	s := newService(&fakeExec{run: run}, store, "")
 	s.Events = events
 	_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: askSpec(), Prompt: "p"})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	<-done
-	var items []evidence.AgentItem
+	last := <-done
+	var types []evidence.EventType
 	for _, e := range events.list {
-		items = append(items, e.Items...)
+		types = append(types, e.Type)
 	}
+	if want := []evidence.EventType{evidence.AgentStarted, evidence.AgentOutput, evidence.AgentFinished}; !slices.Equal(types, want) {
+		t.Fatalf("event types = %v, want %v", types, want)
+	}
+	items := Output(last, store.logs[last.ID].Bytes())
 	if want := []evidence.AgentItem{{Kind: evidence.ItemKindThinking}}; !slices.Equal(items, want) {
 		t.Fatalf("items = %+v, want %+v", items, want)
 	}

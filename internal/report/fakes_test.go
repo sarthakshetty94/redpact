@@ -152,16 +152,24 @@ func (e *fakeMergeEvents) Publish(ev evidence.Event) {
 	e.list = append(e.list, ev)
 }
 
-// states lists "<delivery state>/<report state>" of a checkout's
-// merge.state events, in order.
-func (e *fakeMergeEvents) states(checkout string) []string {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	var out []string
-	for _, ev := range e.list {
+// states lists "<delivery state>/<report state>" of a checkout's stored
+// transitions, in order. Each must have been announced by one merge.state
+// event.
+func (h *mergeHarness) states(t *testing.T, checkout string) []string {
+	t.Helper()
+	h.reports.mu.Lock()
+	out := slices.Clone(h.reports.states[checkout])
+	h.reports.mu.Unlock()
+	h.events.mu.Lock()
+	defer h.events.mu.Unlock()
+	announced := 0
+	for _, ev := range h.events.list {
 		if ev.Type == evidence.MergeState && ev.CheckoutID == checkout {
-			out = append(out, string(ev.Delivery.State)+"/"+string(ev.State))
+			announced++
 		}
+	}
+	if announced != len(out) {
+		t.Fatalf("%d merge.state events for the transitions %v, want one each", announced, out)
 	}
 	return out
 }
@@ -176,6 +184,8 @@ type fakeMergeReports struct {
 	// onStored runs before the nth read (from 1), outside the lock.
 	onStored func(n int)
 	stored   int
+	// states are the "<delivery state>/<report state>" each change left.
+	states map[string][]string
 }
 
 func (f *fakeMergeReports) Change(_ context.Context, id string, apply func(Report, evidence.SourceState, time.Time) (Report, error)) (View, error) {
@@ -191,7 +201,17 @@ func (f *fakeMergeReports) Change(_ context.Context, id string, apply func(Repor
 		return View{}, err
 	}
 	f.reports[id] = next
-	return NewView(id, next, now, Facts{}), nil
+	view := NewView(id, next, now, Facts{})
+	// The delivery as stored, also when it no longer stands for the code.
+	var delivery evidence.DeliveryState
+	if next.Delivery != nil {
+		delivery = next.Delivery.State
+	}
+	if f.states == nil {
+		f.states = map[string][]string{}
+	}
+	f.states[id] = append(f.states[id], string(delivery)+"/"+string(view.State))
+	return view, nil
 }
 
 func (f *fakeMergeReports) Stored(_ context.Context, id string) (Report, evidence.SourceState, error) {

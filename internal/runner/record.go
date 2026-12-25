@@ -161,8 +161,7 @@ func (s Recorder) finish(run evidence.Run) (evidence.Run, error) {
 	if s.Finished != nil {
 		s.Finished(run)
 	}
-	v := run.Verdict
-	s.publish(evidence.Event{Type: evidence.RunFinished, RunID: run.ID, CheckoutID: run.CheckoutID, Result: string(run.Result), Verdict: &v})
+	s.publish(evidence.Event{Type: evidence.RunFinished, RunID: run.ID, CheckoutID: run.CheckoutID, Result: string(run.Result)})
 	return run, err
 }
 

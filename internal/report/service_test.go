@@ -146,7 +146,7 @@ func TestServiceSubmit(t *testing.T) {
 	if stored.Summary == nil || stored.Summary.Source != headA || len(h.store.saved) != 1 {
 		t.Fatalf("stored = %+v after %d saves; want the summary bound to the code", stored, len(h.store.saved))
 	}
-	want := []evidence.Event{{Type: evidence.ReportUpdated, At: t0, ReportID: id, CheckoutID: id}}
+	want := []evidence.Event{{Type: evidence.ReportUpdated, At: t0, CheckoutID: id}}
 	if !reflect.DeepEqual(h.events.list, want) {
 		t.Fatalf("events = %+v, want %+v", h.events.list, want)
 	}

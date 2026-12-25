@@ -99,7 +99,7 @@ func TestPullRequestOpens(t *testing.T) {
 	if len(h.github.created) != 1 || !strings.HasPrefix(h.github.created[0], `main<-feature "Make checkout survive a slow gateway"`) || !strings.Contains(h.github.created[0], "done") {
 		t.Fatalf("pull requests = %v, want one into main titled by the first commit, with the summary", h.github.created)
 	}
-	if got := h.events.states(mergeID); !reflect.DeepEqual(got, []string{"queued/merging", "pushing/merging", "pr_open/pr_open"}) {
+	if got := h.states(t, mergeID); !reflect.DeepEqual(got, []string{"queued/merging", "pushing/merging", "pr_open/pr_open"}) {
 		t.Fatalf("events = %v", got)
 	}
 }

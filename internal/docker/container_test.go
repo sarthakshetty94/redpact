@@ -30,6 +30,11 @@ func (f *fake) run(_ context.Context, args ...string) ([]byte, []byte, error) {
 	return []byte(r.stdout), nil, nil
 }
 
+// at is the engine at addr.
+func at(addr string) func(context.Context) (Host, error) {
+	return func(context.Context) (Host, error) { return Host{Addr: addr}, nil }
+}
+
 func TestStart(t *testing.T) {
 	inspect := `{"3306/tcp":[{"HostIp":"127.0.0.1","HostPort":"55001"}],"33060/tcp":null,"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"55002"}]}`
 	tests := []struct {
@@ -44,7 +49,7 @@ func TestStart(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fake{reply: map[string]call{"run": {stdout: "abc123\n"}, "inspect": {stdout: inspect}}}
-			d := Docker{Run: f.run, PublishIP: "127.0.0.1", Name: func() string { return "redpact-x1" }}
+			d := Docker{Run: f.run, Name: func() string { return "redpact-x1" }}
 			got, err := d.Start(context.Background(), Spec{
 				Image: "mysql:8.4", Command: []string{"--max-connections=50"}, Env: map[string]string{"B": "2", "A": "1"},
 				Ports: []int{3306, 8080}, Labels: map[string]string{"redpact.home": "h"}, Network: tt.network,
@@ -53,7 +58,7 @@ func TestStart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.ID != "abc123" || got.Name != "redpact-x1" || !maps.Equal(got.Ports, map[int]int{3306: 55001, 8080: 55002}) {
+			if got.ID != "abc123" || got.Name != "redpact-x1" || got.Host != "127.0.0.1" || !maps.Equal(got.Ports, map[int]int{3306: 55001, 8080: 55002}) {
 				t.Fatalf("started %+v", got)
 			}
 			want := []string{"run", "-d", "--name", "redpact-x1", "--label", "redpact.home=h"}
@@ -93,8 +98,12 @@ func TestStartRemovesWhatAFailedRunLeft(t *testing.T) {
 
 func TestStartPublishesOnEveryAddressForARemoteEngine(t *testing.T) {
 	f := &fake{reply: map[string]call{"run": {stdout: "abc\n"}, "inspect": {stdout: "{}"}}}
-	if _, err := (Docker{Run: f.run}).Start(context.Background(), Spec{Image: "x", Ports: []int{80}}); err != nil {
+	got, err := (Docker{Run: f.run, Engine: at("tcp://build:2375")}).Start(context.Background(), Spec{Image: "x", Ports: []int{80}})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if got.Host != "build" {
+		t.Errorf("ports are reached at %q, want build", got.Host)
 	}
 	if !slices.Contains(f.calls[0], "80") || slices.Contains(f.calls[0], "127.0.0.1::80") {
 		t.Fatalf("run = %v", f.calls[0])
@@ -146,17 +155,17 @@ func TestStartReusesSessionService(t *testing.T) {
 
 func TestStartIdlePublishesPorts(t *testing.T) {
 	tests := []struct {
-		name      string
-		publishIP string
-		want      string
+		name string
+		addr string
+		want string
 	}{
-		{name: "any address", want: "-p 8080"},
-		{name: "one address", publishIP: "127.0.0.1", want: "-p 127.0.0.1::8080"},
+		{name: "a remote engine", addr: "tcp://build:2375", want: "-p 8080"},
+		{name: "a local engine", addr: "unix:///d.sock", want: "-p 127.0.0.1::8080"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var created string
-			d := Docker{PublishIP: tt.publishIP, Run: func(_ context.Context, args ...string) ([]byte, []byte, error) {
+			d := Docker{Engine: at(tt.addr), Run: func(_ context.Context, args ...string) ([]byte, []byte, error) {
 				if args[0] == "create" {
 					created = strings.Join(args, " ")
 				}

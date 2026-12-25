@@ -40,6 +40,10 @@ func meta(name, host string) string {
 	return fmt.Sprintf(`{"Name":%q,"Endpoints":{"docker":{"Host":%q}}}`, name, host)
 }
 
+func certDir(name string) string {
+	return fmt.Sprintf("/home/me/.docker/contexts/tls/%x/docker", sha256.Sum256([]byte(name)))
+}
+
 // The sockets every machine is checked for, after DOCKER_HOST and the context.
 var defaults = []Candidate{
 	{Source: "default socket", Host: "unix:///var/run/docker.sock"},
@@ -72,12 +76,36 @@ func TestCandidates(t *testing.T) {
 			want: append([]Candidate{{Source: "DOCKER_HOST", Host: "tcp://10.0.0.5:2376", TLS: &TLS{Dir: "/certs", Verify: true}}}, defaults...),
 		},
 		{
+			name: "DOCKER_TLS does not check the certificate, and looks in the config folder",
+			vars: map[string]string{"DOCKER_HOST": "tcp://10.0.0.5:2376", "DOCKER_TLS": "1"},
+			want: append([]Candidate{{Source: "DOCKER_HOST", Host: "tcp://10.0.0.5:2376", TLS: &TLS{Dir: "/home/me/.docker"}}}, defaults...),
+		},
+		{
+			name: "DOCKER_CERT_PATH alone is no TLS",
+			vars: map[string]string{"DOCKER_HOST": "tcp://10.0.0.5:2375", "DOCKER_CERT_PATH": "/certs"},
+			want: append([]Candidate{{Source: "DOCKER_HOST", Host: "tcp://10.0.0.5:2375"}}, defaults...),
+		},
+		{
+			name: "a socket has no TLS",
+			vars: map[string]string{"DOCKER_HOST": "unix:///srv/d.sock", "DOCKER_TLS_VERIFY": "1"},
+			want: append([]Candidate{{Source: "DOCKER_HOST", Host: "unix:///srv/d.sock"}}, defaults...),
+		},
+		{
+			name: "a context with certificates",
+			files: map[string]string{
+				"/home/me/.docker/config.json":         `{"currentContext":"remote"}`,
+				metaPath("/home/me/.docker", "remote"): meta("remote", "tcp://build:2376"),
+				certDir("remote") + "/ca.pem":          "x",
+			},
+			want: append([]Candidate{{Source: `context "remote"`, Context: "remote", Host: "tcp://build:2376", TLS: &TLS{Dir: certDir("remote"), Verify: true}}}, defaults...),
+		},
+		{
 			name: "current context from the config file",
 			files: map[string]string{
 				"/home/me/.docker/config.json":         `{"currentContext":"colima"}`,
 				metaPath("/home/me/.docker", "colima"): meta("colima", "unix:///home/me/.colima/default/docker.sock"),
 			},
-			want: append([]Candidate{{Source: `context "colima"`, Host: "unix:///home/me/.colima/default/docker.sock"}}, defaults...),
+			want: append([]Candidate{{Source: `context "colima"`, Context: "colima", Host: "unix:///home/me/.colima/default/docker.sock"}}, defaults...),
 		},
 		{
 			name: "DOCKER_CONTEXT overrides the config file",
@@ -86,7 +114,7 @@ func TestCandidates(t *testing.T) {
 				"/home/me/.docker/config.json":         `{"currentContext":"colima"}`,
 				metaPath("/home/me/.docker", "remote"): meta("remote", "tcp://build:2375"),
 			},
-			want: append([]Candidate{{Source: `context "remote"`, Host: "tcp://build:2375"}}, defaults...),
+			want: append([]Candidate{{Source: `context "remote"`, Context: "remote", Host: "tcp://build:2375"}}, defaults...),
 		},
 		{
 			name: "DOCKER_CONFIG moves the config folder",
@@ -96,7 +124,7 @@ func TestCandidates(t *testing.T) {
 				metaPath("/etc/dock", "x"):     meta("x", "unix:///srv/x.sock"),
 				"/home/me/.docker/config.json": `{"currentContext":"ignored"}`,
 			},
-			want: append([]Candidate{{Source: `context "x"`, Host: "unix:///srv/x.sock"}}, defaults...),
+			want: append([]Candidate{{Source: `context "x"`, Context: "x", Host: "unix:///srv/x.sock"}}, defaults...),
 		},
 		{
 			name:  "the default context adds nothing",
@@ -289,7 +317,6 @@ func TestPing(t *testing.T) {
 		{name: "answers", addr: ok},
 		{name: "server error", addr: failing, wantErr: "status 500"},
 		{name: "no socket", addr: "unix:///nonexistent/d.sock", wantErr: "no such file"},
-		{name: "ssh", addr: "ssh://me@build", wantErr: `scheme "ssh" is not supported`},
 		{name: "named pipe", addr: "npipe:////./pipe/docker_engine", wantErr: `scheme "npipe" is not supported`},
 		{name: "not a URL", addr: "/var/run/docker.sock", wantErr: "not a Docker host address"},
 	}

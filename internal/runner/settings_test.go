@@ -40,7 +40,7 @@ func TestSettings(t *testing.T) {
 			if tt.settings != "" {
 				files[root+"/"+config.SettingsFile] = []byte(tt.settings)
 			}
-			s := Service{Worktree: fakeWorktree{root: root, err: tt.worktree}, Files: files}
+			s := Tester{Worktree: fakeWorktree{root: root, err: tt.worktree}, Files: files}
 			got, err := s.Settings(context.Background(), root+"/sub")
 			var rerr *Error
 			switch {

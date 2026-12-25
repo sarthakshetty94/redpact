@@ -40,6 +40,8 @@ type WorkspaceEngine interface {
 	// StartContainer starts a stopped container.
 	StartContainer(ctx context.Context, id string) error
 	Restart(ctx context.Context, id string) error
+	// Volume is the volume the container id mounts at dir.
+	Volume(id, dir string) docker.Workspace
 	Remove(ctx context.Context, id string) error
 }
 
@@ -95,7 +97,7 @@ type Opener struct {
 	// across processes, and returns its release.
 	Lock func(checkout string) (func(), error)
 	// Volume is the workspace volume as the container id mounts it; nil
-	// reaches it through docker.
+	// reaches it through Engine.
 	Volume func(id string) WorkspaceVolume
 }
 
@@ -334,5 +336,5 @@ func (o *Opener) volume(id string) WorkspaceVolume {
 	if o.Volume != nil {
 		return o.Volume(id)
 	}
-	return docker.Docker{}.Volume(id, config.WorkspaceDir)
+	return o.Engine.Volume(id, config.WorkspaceDir)
 }

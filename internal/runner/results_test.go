@@ -105,7 +105,7 @@ func TestRunReadsResults(t *testing.T) {
 			}}
 			results := &fakeResults{cases: tt.cases, err: tt.readErr}
 			obs := &logObserver{}
-			s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Results: results,
+			s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Results: results,
 				Locals: &fakeLocals{values: map[string]string{"TOKEN": "secret-1"}}}
 			if _, err := s.Test(context.Background(), Request{Dir: root, Observer: obs}); err != nil {
 				t.Fatalf("Test: %v", err)
@@ -147,7 +147,7 @@ func TestRunReadsNoResultsWithoutASetting(t *testing.T) {
 	exec := &fakeExecutor{t: t, run: func(string, string, io.Writer) int { return 1 }}
 	results := &fakeResults{}
 	obs := &logObserver{}
-	s := Service{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Results: results}
+	s := Tester{Worktree: fakeWorktree{root: root}, Files: files, Executor: exec, Results: results}
 	if _, err := s.Test(context.Background(), Request{Dir: root, Observer: obs}); err != nil {
 		t.Fatalf("Test: %v", err)
 	}

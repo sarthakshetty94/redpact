@@ -8,30 +8,18 @@ import (
 	"time"
 
 	"github.com/wo658/redpact/internal/evidence"
+	"github.com/wo658/redpact/internal/git"
+	"github.com/wo658/redpact/internal/store"
 )
-
-// ExploreStore keeps each checkout's exploratory sessions, newest first;
-// store.Store is one.
-type ExploreStore interface {
-	LockExplorations(id string) (func(), error)
-	Explorations(id string) ([]evidence.Exploration, error)
-	SaveExplorations(id string, list []evidence.Exploration) error
-}
-
-// ExploreGit finds the worktree of a folder and the commit it explores;
-// git.CLI is one.
-type ExploreGit interface {
-	Root(ctx context.Context, dir string) (string, error)
-	// Head fails before the first commit: a session names its code.
-	Head(ctx context.Context, dir string) (string, error)
-}
 
 // Explorer keeps the exploratory HTTP requests of the worktree that holds
 // a folder as evidence. It only keeps the record: whoever explores sends
 // the requests.
 type Explorer struct {
-	Store ExploreStore
-	Git   ExploreGit
+	// Store keeps each checkout's sessions, newest first.
+	Store store.Store
+	// Git's Head fails before the first commit: a session names its code.
+	Git   git.CLI
 	Clock evidence.Clock
 }
 

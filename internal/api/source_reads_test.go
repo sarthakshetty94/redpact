@@ -38,10 +38,6 @@ type noRuns struct{}
 
 func (noRuns) Latest(string, int) []evidence.Run { return nil }
 
-type noCheckoutStore struct{}
-
-func (noCheckoutStore) SaveCheckouts([]evidence.Checkout) error { return nil }
-
 type memReports map[string]report.Report
 
 func (m memReports) SaveReport(id string, r report.Report) error {
@@ -88,7 +84,7 @@ func TestRequestReadsTheSourceOnce(t *testing.T) {
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	id := evidence.CheckoutID(root)
 	reads := &sourceGit{}
-	registry := checkout.New(reads, noCheckoutStore{}, fixedClock(at))
+	registry := checkout.New(reads, fixedClock(at))
 	reports := report.New(report.Deps{
 		Git: reads, Checkouts: registry, Runs: noRuns{}, Verdicts: noVerdicts{}, Clock: fixedClock(at),
 		// The conflict stands only while the worktree holds the tested commit.

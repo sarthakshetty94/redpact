@@ -83,19 +83,21 @@ func TestWorkspaceRun(t *testing.T) {
 			Lock:    st.LockSession,
 		},
 	}
-	var root string
+	root, err := git.CLI{}.Root(context.Background(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	runOnce := func() (Status, string) {
 		t.Helper()
 		obs := &logObserver{}
-		out, err := tests.Test(context.Background(), Request{Dir: repo, Names: []string{"unit"}, Env: os.Environ(), Observer: obs})
+		runs, err := runTests(context.Background(), tests, Request{Dir: repo, Names: []string{"unit"}}, os.Environ(), obs)
 		if err != nil {
 			t.Fatalf("Test: %v", err)
 		}
-		root = out.Root
-		if len(out.Tests) != 1 {
-			t.Fatalf("ran %d tests, want 1", len(out.Tests))
+		if len(runs) != 1 {
+			t.Fatalf("ran %d tests, want 1", len(runs))
 		}
-		return out.Tests[0].Status, out.Tests[0].Detail + obs.log.String()
+		return runs[0].Status, runs[0].Detail + obs.log.String()
 	}
 	status, out := runOnce()
 	if status != Passed || !strings.Contains(out, "workspace synced (every file)") {

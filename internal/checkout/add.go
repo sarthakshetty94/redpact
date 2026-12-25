@@ -49,7 +49,6 @@ func (r *Registry) Add(ctx context.Context, dir string) (evidence.Checkout, erro
 	if _, ok := r.byID[c.ID]; !ok {
 		c.UpdatedAt = r.clock.Now().UTC()
 		r.byID[c.ID] = c
-		r.save()
 	}
 	r.mu.Unlock()
 	got, _ := r.Get(c.ID)
@@ -130,6 +129,5 @@ func (r *Registry) Remove(id string) error {
 		return err
 	}
 	delete(r.byID, id)
-	r.save()
 	return nil
 }

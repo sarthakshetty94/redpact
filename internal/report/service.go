@@ -30,8 +30,6 @@ type Git interface {
 	Log(ctx context.Context, dir, base string, limit int) ([]git.Commit, error)
 	// DiffStat sums what differs between the merge base and the worktree.
 	DiffStat(ctx context.Context, dir, base string) (git.DiffStat, error)
-	// Resolve returns the commit a revision names, "" when none.
-	Resolve(ctx context.Context, dir, rev string) (string, error)
 }
 
 // Checkouts reads a known checkout as it stands now.
@@ -159,10 +157,9 @@ func (s *Service) Submit(ctx context.Context, dir, text string, format Format) (
 	if !ok || c.LastRunID == nil {
 		return View{}, fmt.Errorf("%w: %s", ErrNotTested, root)
 	}
-	base := s.baseTip(ctx, c)
 	snapshot := s.facts(ctx, c, evidence.SourceState{})
 	return s.change(ctx, c, true, func(r Report, now evidence.SourceState, at time.Time) (Report, error) {
-		next, err := Submit(r, text, format, now, base, at)
+		next, err := Submit(r, text, format, now, at)
 		if err != nil {
 			return r, err
 		}
@@ -401,17 +398,4 @@ func (s *Service) facts(ctx context.Context, c evidence.Checkout, now evidence.S
 		}
 	}
 	return facts
-}
-
-// baseTip is the commit c's base branch is at now, "" when it has none or
-// it cannot be read: a missing base only leaves the record shorter.
-func (s *Service) baseTip(ctx context.Context, c evidence.Checkout) string {
-	if c.Base == nil || *c.Base == "" {
-		return ""
-	}
-	tip, err := s.deps.Git.Resolve(ctx, c.Path, *c.Base+"^{commit}")
-	if err != nil {
-		return ""
-	}
-	return tip
 }

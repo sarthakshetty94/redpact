@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/wo658/redpact/internal/config"
 	"github.com/wo658/redpact/internal/runner"
@@ -78,10 +77,6 @@ func (c fakeChecks) LoadCheck(root string) ([]byte, error) {
 	return data, nil
 }
 
-type fixedClock struct{}
-
-func (fixedClock) Now() time.Time { return time.Date(2026, 12, 3, 1, 0, 0, 0, time.UTC) }
-
 const (
 	root         = "/repo"
 	settingsPath = "/repo/.redpact/settings.json"
@@ -98,7 +93,6 @@ func service(files fakeFiles, r *fakeRunner, checks fakeChecks) Service {
 		Scanner:  fakeScanner{snap: Snapshot{Folders: []Folder{{Files: []string{"go.mod"}}}}},
 		Runner:   r,
 		Checks:   checks,
-		Clock:    fixedClock{},
 	}
 }
 

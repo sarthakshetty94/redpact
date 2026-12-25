@@ -37,18 +37,18 @@ func TestMergeRunsAreNotTheCheckoutsRuns(t *testing.T) {
 	}
 
 	t.Run("noted", func(t *testing.T) {
-		r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, &fakeStore{}, fakeClock{})
+		r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, fakeClock{})
 		r.Note(ctx, own)
 		r.Note(ctx, mergeRun("r2", "aaaaaaaaaaaa"))
 		check(t, r)
 	})
 	t.Run("loaded", func(t *testing.T) {
-		r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, &fakeStore{}, fakeClock{})
+		r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, fakeClock{})
 		r.Load(ctx, []evidence.Run{mergeRun("r2", "aaaaaaaaaaaa"), own})
 		check(t, r)
 	})
 	t.Run("a checkout known only by a merge run is not made up", func(t *testing.T) {
-		r := New(&fakeGit{}, &fakeStore{}, fakeClock{})
+		r := New(&fakeGit{}, fakeClock{})
 		r.Load(ctx, []evidence.Run{mergeRun("r2", "bbbbbbbbbbbb")})
 		r.Note(ctx, mergeRun("r3", "bbbbbbbbbbbb"))
 		if _, ok := r.Get("bbbbbbbbbbbb"); ok {
@@ -59,7 +59,7 @@ func TestMergeRunsAreNotTheCheckoutsRuns(t *testing.T) {
 
 // A checkout carries the delivery that stands for its code now.
 func TestCheckoutCarriesItsDelivery(t *testing.T) {
-	r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, &fakeStore{}, fakeClock{})
+	r := New(&fakeGit{branches: map[string]string{"/wt/a": "feature"}}, fakeClock{})
 	r.Note(context.Background(), run("r1", "aaaaaaaaaaaa", "/wt/a", evidence.StatusFinished, t0))
 	if got, _ := r.Get("aaaaaaaaaaaa"); got.Delivery != nil {
 		t.Fatalf("delivery without reports = %+v, want none", got.Delivery)

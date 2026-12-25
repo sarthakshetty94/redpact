@@ -27,13 +27,12 @@ type fakeCLI struct {
 	mu     sync.Mutex
 	typed  []string
 	stops  int
-	done   chan struct{}
 	finish func(typed string) string
 }
 
 func newFakeCLI(finish func(typed string) string) *fakeCLI {
 	r, w := io.Pipe()
-	f := &fakeCLI{out: r, w: w, done: make(chan struct{}), finish: finish}
+	f := &fakeCLI{out: r, w: w, finish: finish}
 	go func() {
 		_, _ = io.WriteString(w, "Browser didn't open? Use the url below to sign in:\r\n\r\n"+loginURL+"\r\n\r\nPaste code here if prompted > ")
 	}()

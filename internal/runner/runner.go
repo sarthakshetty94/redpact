@@ -134,12 +134,6 @@ type Request struct {
 	Names []string
 	// Scope is what to run when no names are given; zero means full.
 	Scope config.Scope
-	// Observer receives progress; nil means nobody is watching.
-	Observer Observer
-	// Env is the caller's environment. Each test gets the allowed part of
-	// it plus its own env settings; nil inherits the
-	// executor's environment unchanged.
-	Env []string
 }
 
 // Status is how one test command ended. Its exit code decides between
@@ -174,16 +168,6 @@ type TestRun struct {
 	CasesRead bool
 	// ResultsNote says why the results could not be read.
 	ResultsNote string
-}
-
-// Outcome is the result of a test request.
-type Outcome struct {
-	Root     string
-	Tests    []TestRun
-	Verdict  evidence.Verdict
-	Warnings []string
-	// Facts led to Verdict; callers that learn more facts decide again.
-	Facts evidence.Facts
 }
 
 // Code identifies why a request could not run.
@@ -321,48 +305,15 @@ func runnable(defs []config.Def) error {
 	return nil
 }
 
-// Test runs the selected tests in the worktree that contains req.Dir.
-func (s Tester) Test(ctx context.Context, req Request) (Outcome, error) {
-	plan, err := s.Check(ctx, req)
-	if err != nil {
-		return Outcome{}, err
-	}
-	root, defs, warnings := plan.Root, plan.Tests, plan.Warnings
-
-	out := Outcome{Root: root, Warnings: warnings}
-	out.Tests = s.RunIn(ctx, root, defs, plan.Workspace, req.Env, Vars(plan.Scope, plan.MergeBase, ""), req.Observer)
-	out.Facts = FactsOf(out.Tests)
-	out.Facts.Partial = plan.Scope != config.ScopeFull
-	out.Verdict = evidence.Decide(out.Facts)
-	return out, nil
-}
-
-// FactsOf counts what the test runs established.
-func FactsOf(runs []TestRun) evidence.Facts {
-	var facts evidence.Facts
-	for _, run := range runs {
-		switch run.Status {
-		case RunnerFailed:
-			facts.NotRun = true
-		case Failed:
-			// Nothing here compares with the base branch.
-			facts.Uncompared++
-		}
-	}
-	return facts
-}
-
-// RunIn runs test definitions in root one after another, the way Test does,
-// whether or not they come from the worktree's settings file. ws is the
-// workspace whose container they run in; nil runs on the host. It is never
-// read from disk here: settings that changed or broke since the run was
-// planned must not move it to the host. env and obs are as in Request; vars
-// are set over each test's env, so a project cannot replace them. A nil env
-// inherits the executor's and gets no vars.
+// RunIn runs test definitions in root one after another, whether or not they
+// come from the worktree's settings file. ws is the workspace whose container
+// they run in; nil runs on the host. It is never read from disk here: settings
+// that changed or broke since the run was planned must not move it to the
+// host. env is the caller's environment: each test gets the allowed part of it
+// plus its own env settings. vars are set over each test's env, so a project
+// cannot replace them. A nil env inherits the executor's unchanged and gets no
+// vars. obs receives the progress.
 func (s Tester) RunIn(ctx context.Context, root string, defs []config.Def, ws *config.Workspace, env []string, vars map[string]string, obs Observer) []TestRun {
-	if obs == nil {
-		obs = nopObserver{}
-	}
 	locals, localsErr := s.locals(ctx, root)
 	in := s.container(ctx, root, ws, vars, obs)
 	defer in.close()
@@ -603,12 +554,6 @@ func readResults(run *TestRun, read func([]byte) ([]evidence.Case, error), captu
 	run.CasesRead = err == nil
 	run.Cases = out.section(cases)
 }
-
-type nopObserver struct{}
-
-func (nopObserver) TestStarted(string, string) {}
-func (nopObserver) TestOutput(string, []byte)  {}
-func (nopObserver) TestFinished(TestRun)       {}
 
 // outputWriter forwards a command's output to the observer with local
 // values hidden. The services a test uses write to it while the command

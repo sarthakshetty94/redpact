@@ -82,7 +82,7 @@ type Checkout struct {
 	Verdict       *Verdict   `json:"verdict" tstype:"Verdict | null,required"`
 	Report        *ReportRef `json:"report" tstype:"ReportRef | null,required"`
 	// Delivery is the delivery that still stands. It is
-	// worked out when the checkout is read and never cached.
+	// worked out when the checkout is read and never stored.
 	Delivery      *Delivery `json:"delivery,omitempty"`
 	QueuePosition *int      `json:"queuePosition" tstype:"number | null,required"`
 	UpdatedAt     time.Time `json:"updatedAt"`

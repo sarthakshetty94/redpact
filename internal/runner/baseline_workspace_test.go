@@ -122,12 +122,12 @@ func TestTestKeepsThePlannedWorkspace(t *testing.T) {
 	containers := &fakeContainers{session: &fakeSession{}}
 	h.service.Runner.Containers = containers
 	h.service.Runner.Changes = breakingChanges{func() { h.files.write(path, []byte("{")) }}
-	run, err := h.service.Runner.Test(context.Background(), Request{Dir: recordRoot})
+	runs, err := runTests(context.Background(), h.service.Runner, Request{Dir: recordRoot}, nil, &fakeObserver{})
 	if err != nil {
 		t.Fatalf("Test: %v", err)
 	}
 	if len(h.executor.dirs) != 0 || !reflect.DeepEqual(containers.images, []string{"worktree-image"}) {
-		t.Fatalf("ran on the host in %q and in containers of %q, want only worktree-image; tests %+v", h.executor.dirs, containers.images, run.Tests)
+		t.Fatalf("ran on the host in %q and in containers of %q, want only worktree-image; tests %+v", h.executor.dirs, containers.images, runs)
 	}
 }
 

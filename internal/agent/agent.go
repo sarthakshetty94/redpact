@@ -51,8 +51,6 @@ type Spec struct {
 	// Plugin is the folder of the plugin this binary embeds for the role,
 	// which a Claude agent loads for the session; empty loads none.
 	Plugin string
-	// Model is passed to the CLI when set.
-	Model string
 	// Session is the CLI session the agent starts (a lowercase UUID), so a
 	// later start can resume it; empty lets the CLI pick one. Claude only.
 	Session string
@@ -138,9 +136,6 @@ func check(s Spec) error {
 		return fmt.Errorf("%w: resume needs a session", ErrInvalid)
 	case s.Session != "" && !ValidSession(s.Session):
 		return fmt.Errorf("%w: session %q is not a lowercase UUID", ErrInvalid, s.Session)
-	}
-	if strings.HasPrefix(s.Model, "-") {
-		return fmt.Errorf("%w: model %q", ErrInvalid, s.Model)
 	}
 	return nil
 }
@@ -230,9 +225,6 @@ func claude(s Spec) (Command, error) {
 	case s.Session != "":
 		args = append(args, "--session-id", s.Session)
 	}
-	if s.Model != "" {
-		args = append(args, "--model", s.Model)
-	}
 	return Command{Name: string(evidence.HarnessClaude), Args: args, Dir: s.Worktree}, nil
 }
 
@@ -246,9 +238,6 @@ func codex(s Spec) Command {
 		"-c", "sandbox_workspace_write.exclude_slash_tmp=true",
 		"-c", `approval_policy="never"`,
 		"-C", s.Worktree,
-	}
-	if s.Model != "" {
-		args = append(args, "--model", s.Model)
 	}
 	return Command{Name: string(evidence.HarnessCodex), Args: append(args, "-"), Dir: s.Worktree}
 }

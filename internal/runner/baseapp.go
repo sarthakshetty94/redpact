@@ -114,9 +114,6 @@ type BaseApps struct {
 	Home string
 	// Dir holds one worktree per repository at the commit last prepared.
 	Dir string
-	// ReadyTimeout bounds how long an app without its own ready.timeout
-	// may take to answer; zero means config.DefaultReadyTimeout.
-	ReadyTimeout time.Duration
 	// Poll paces readiness checks; zero means half a second.
 	Poll time.Duration
 	// Log receives what went wrong in the background; nil discards it.
@@ -753,13 +750,6 @@ func (s *BaseApps) launch(ctx context.Context, l appLaunch) (string, func(), err
 // with any status when it names none. locals are hidden in the log of an
 // app that exits.
 func (s *BaseApps) waitReady(ctx context.Context, cid, url string, app *config.App, locals map[string]string) error {
-	timeout := app.ReadyTimeout
-	if timeout <= 0 {
-		timeout = s.ReadyTimeout
-	}
-	if timeout <= 0 {
-		timeout = config.DefaultReadyTimeout
-	}
 	poll := s.Poll
 	if poll <= 0 {
 		poll = 500 * time.Millisecond
@@ -768,7 +758,7 @@ func (s *BaseApps) waitReady(ctx context.Context, cid, url string, app *config.A
 	if app.ReadyPath == "" {
 		check = url + "/"
 	}
-	deadline := time.Now().Add(timeout)
+	deadline := time.Now().Add(app.ReadyTimeout)
 	for {
 		log, exited, err := s.exited(ctx, cid, locals)
 		if err != nil {
@@ -782,7 +772,7 @@ func (s *BaseApps) waitReady(ctx context.Context, cid, url string, app *config.A
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the app did not answer at %s within %s", check, timeout)
+			return fmt.Errorf("the app did not answer at %s within %s", check, app.ReadyTimeout)
 		}
 		select {
 		case <-ctx.Done():

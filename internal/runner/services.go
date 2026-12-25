@@ -145,8 +145,6 @@ type ServiceRequest struct {
 type Started struct {
 	// Env holds what every started service exports.
 	Env map[string]string
-	// Names lists what was started, in start order.
-	Names []string
 }
 
 type running struct {
@@ -231,7 +229,6 @@ func (s *Services) Start(ctx context.Context, req ServiceRequest) (Started, func
 		for k, v := range r.exports {
 			res.Env[k] = v
 		}
-		res.Names = append(res.Names, r.name)
 	}
 	return res, stopAll, nil
 }

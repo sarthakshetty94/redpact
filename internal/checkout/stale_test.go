@@ -75,7 +75,7 @@ func twoRepos(t *testing.T) (*Registry, *reposGit) {
 		trees: map[string][]string{"/r1": {"/r1", "/r1/a", "/r1/b"}, "/r2": {"/r2", "/r2/a"}},
 		bases: map[string]string{"/r1": "main", "/r2": "main"},
 	}
-	r := New(g, &fakeStore{}, fakeClock{})
+	r := New(g, fakeClock{})
 	for _, dir := range []string{"/r1/a", "/r1/b", "/r2/a"} {
 		finished := run("r"+dir, evidence.CheckoutID(dir), dir, evidence.StatusFinished, t0)
 		finished.Source = &evidence.Source{End: &evidence.SourceState{Commit: "c1"}}

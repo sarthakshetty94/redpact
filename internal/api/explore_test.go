@@ -50,6 +50,7 @@ func TestExplorations(t *testing.T) {
 		body       string
 		wantStatus int
 		wantCall   string
+		wantAdded  evidence.Exchange
 		wantActive *bool
 		wantErr    string
 		wantMsg    string
@@ -57,7 +58,7 @@ func TestExplorations(t *testing.T) {
 		{name: "state", explorer: fakeExplorer{active: true}, method: "GET", path: at, wantStatus: http.StatusOK, wantCall: "active /wt/a", wantActive: new(true)},
 		{name: "state without a session", method: "GET", path: at, wantStatus: http.StatusOK, wantCall: "active /wt/a", wantActive: new(false)},
 		{name: "start", method: "POST", path: at + ":start", body: `{"title":"waiting list"}`, wantStatus: http.StatusOK, wantCall: "start /wt/a waiting list"},
-		{name: "a request", method: "POST", path: at + ":addRequest", body: `{"request":{"method":"POST","path":"/wait","status":"409"}}`, wantStatus: http.StatusOK, wantCall: "add /wt/a"},
+		{name: "a request", method: "POST", path: at + ":addRequest", body: `{"request":{"method":"POST","path":"/wait","status":"409"}}`, wantStatus: http.StatusOK, wantCall: "add /wt/a", wantAdded: evidence.Exchange{Method: "POST", Path: "/wait", Status: "409"}},
 		{name: "finish", method: "POST", path: at + ":finish", body: `{"result":"fail","note":"twice"}`, wantStatus: http.StatusOK, wantCall: "finish /wt/a fail twice"},
 		{
 			name: "outside a worktree", explorer: fakeExplorer{err: &runner.ExploreError{Code: runner.ExploreNoWorktree, Err: errors.New("run redpact explore inside a git worktree: no")}},
@@ -76,7 +77,7 @@ func TestExplorations(t *testing.T) {
 		},
 		{
 			name: "the store fails", explorer: fakeExplorer{err: errors.New("disk full")},
-			method: "POST", path: at + ":addRequest", body: `{"request":{"method":"GET","path":"/"}}`, wantStatus: http.StatusInternalServerError, wantCall: "add /wt/a",
+			method: "POST", path: at + ":addRequest", body: `{"request":{"method":"GET","path":"/"}}`, wantStatus: http.StatusInternalServerError, wantCall: "add /wt/a", wantAdded: evidence.Exchange{Method: "GET", Path: "/"},
 			wantErr: "internal", wantMsg: "disk full",
 		},
 	}
@@ -91,6 +92,9 @@ func TestExplorations(t *testing.T) {
 			}
 			if len(s.explorer.calls) != 1 || s.explorer.calls[0] != tt.wantCall {
 				t.Fatalf("calls = %q, want %q", s.explorer.calls, tt.wantCall)
+			}
+			if s.explorer.added != tt.wantAdded {
+				t.Fatalf("added = %+v, want %+v", s.explorer.added, tt.wantAdded)
 			}
 			var out ExploreOutput
 			if err := json.Unmarshal([]byte(body), &out); err != nil {

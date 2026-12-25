@@ -79,7 +79,7 @@ func TestRunFailsWhenServicesCannotStart(t *testing.T) {
 			if tt.name != "no environment" {
 				env = []string{}
 			}
-			runs := s.RunIn(context.Background(), root, []config.Def{{Name: "e2e", Command: "x", Uses: []string{"mysql"}}}, nil, env, nil, nil)
+			runs := s.RunIn(context.Background(), root, []config.Def{{Name: "e2e", Command: "x", Uses: []string{"mysql"}}}, nil, env, nil, &fakeObserver{})
 			if runs[0].Status != RunnerFailed || !strings.Contains(runs[0].Detail, tt.want) || exec.ran {
 				t.Fatalf("run = %+v, command ran: %v", runs[0], exec.ran)
 			}

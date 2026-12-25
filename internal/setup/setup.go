@@ -32,10 +32,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/wo658/redpact/internal/config"
-	"github.com/wo658/redpact/internal/evidence"
 	"github.com/wo658/redpact/internal/runner"
 )
 
@@ -78,7 +76,6 @@ type Service struct {
 	Scanner  Scanner
 	Runner   Runner
 	Checks   Checks
-	Clock    evidence.Clock
 }
 
 // SettingsFile is where a repository keeps its settings, from its root.
@@ -185,8 +182,6 @@ type record struct {
 	DefaultImage string       `json:"defaultImage,omitempty"`
 	State        State        `json:"state"`
 	Tests        []recordTest `json:"tests"`
-	CheckedAt    time.Time    `json:"checkedAt"`
-	_            struct{}     `json:"-"`
 }
 
 type recordTest struct {
@@ -251,7 +246,7 @@ func (s Service) Check(ctx context.Context, req CheckRequest) (CheckResult, erro
 	tails := &tailObserver{next: req.Observer, tails: map[string][]byte{}}
 	runs := s.Runner.RunIn(ctx, root, defs, settings.Workspace, req.Env, nil, tails)
 	res := CheckResult{Root: root, State: StatePassed, Warnings: warnings}
-	rec := record{DefaultImage: image, Digest: digest(req.Content), CheckedAt: s.Clock.Now().UTC()}
+	rec := record{DefaultImage: image, Digest: digest(req.Content)}
 	for i, run := range runs {
 		res.Tests = append(res.Tests, Checked{
 			Name:     run.Name,

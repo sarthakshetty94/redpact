@@ -137,6 +137,13 @@ func TestStatusRoute(t *testing.T) {
 			want:   `{"ok":true,"worktree":"/repo",` + settings + `}`,
 		},
 		{
+			name:     "an app keeps session services with a workspace kept for the run",
+			loaded:   runner.Loaded{Root: root, Settings: config.Settings{Tests: tests2, App: &config.App{}, Workspace: &config.Workspace{Keep: config.KeepRun}}},
+			services: fakeSessionServices{services: runner.KeptServices{Running: map[string]map[int]string{"db": {5432: "127.0.0.1:49153"}}}},
+			want:     `{"ok":true,"worktree":"/repo",` + settings + `,"services":{"db":{"5432":"127.0.0.1:49153"}}}`,
+			wantList: []string{root},
+		},
+		{
 			name:     "a workspace kept for the session",
 			loaded:   runner.Loaded{Root: root, Settings: config.Settings{Tests: tests2, Workspace: &config.Workspace{Keep: config.KeepSession}}},
 			services: fakeSessionServices{services: runner.KeptServices{Running: map[string]map[int]string{"db": {5432: "127.0.0.1:49153"}}, Stopped: []string{"redis"}}},

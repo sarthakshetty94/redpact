@@ -320,14 +320,19 @@ export function ReviewDetail({
                   setRevision((n) => n + 1);
                 }
               }}
-              onStartServices={async () => {
-                try {
-                  await write(path + "/services:start", {});
-                } finally {
-                  // A failed start may still have started some of them.
-                  setRevision((n) => n + 1);
-                }
-              }}
+              // Until the app is read, its services may be ones it starts.
+              onStartServices={
+                app.data || app.failed
+                  ? async () => {
+                      try {
+                        await write(path + "/services:start", {});
+                      } finally {
+                        // A failed start may still have started some of them.
+                        setRevision((n) => n + 1);
+                      }
+                    }
+                  : undefined
+              }
             />
           </TabsContent>
           <TabsContent value="Diff" className="min-w-0 overflow-auto">

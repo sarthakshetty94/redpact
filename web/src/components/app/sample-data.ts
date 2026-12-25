@@ -265,16 +265,21 @@ export const sampleRead: Read = async (path, signal) => {
   return path.startsWith("agents/") ? data["agents/demo/output"] : (data[path] ?? []);
 };
 
+const startedServices = { mysql: { 3306: "127.0.0.1:55201" }, redis: { 6379: "127.0.0.1:55202" } };
+
 export const sampleWrite: Write = async (path) => {
   if (/\/app:(start|stop)$/.test(path)) {
     const app = path.endsWith("start")
       ? { declared: true, state: "running", url: "http://127.0.0.1:55110" }
       : { declared: true, state: "stopped" };
     data[path.replace(/:(start|stop)$/, "")] = { ok: true, app };
+    data[path.replace(/\/app:(start|stop)$/, "/status")] = path.endsWith("start")
+      ? { ok: true, services: startedServices }
+      : { ok: true, stoppedServices: Object.keys(startedServices) };
     return { ok: true, app };
   }
   if (path.endsWith("/services:start")) {
-    const services = { mysql: { 3306: "127.0.0.1:55201" }, redis: { 6379: "127.0.0.1:55202" } };
+    const services = startedServices;
     data[path.replace("/services:start", "/status")] = { ok: true, services };
     return { services };
   }

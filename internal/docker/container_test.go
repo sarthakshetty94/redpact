@@ -239,10 +239,10 @@ func TestSessionServicesTakeTheAppWithThem(t *testing.T) {
 		do   func(d Docker) error
 		want []string
 	}{
-		{name: "removed", want: []string{"rm app", "rm db"}, do: func(d Docker) error {
+		{name: "removed", want: []string{"rm db", "rm app"}, do: func(d Docker) error {
 			return d.RemoveSessionServices(context.Background(), "h", "c", "db")
 		}},
-		{name: "replaced for a changed spec", want: []string{"rm app", "rm db", "create"}, do: func(d Docker) error {
+		{name: "replaced for a changed spec", want: []string{"rm db", "rm app", "create"}, do: func(d Docker) error {
 			spec := Spec{Image: "x", Labels: kept("c", KindService, "db")}
 			spec.Labels[LabelSpec] = "two"
 			_, err := d.Start(context.Background(), spec)
@@ -273,8 +273,9 @@ func TestSessionServicesTakeTheAppWithThem(t *testing.T) {
 	}
 }
 
-// An app whose container was made while the services went must go too.
-func TestRemoveSessionServicesLooksForTheAppAgain(t *testing.T) {
+// An app whose container was made while the services went must go too, and
+// the order lets one being built see why it was removed.
+func TestRemoveSessionServicesLooksForTheAppLast(t *testing.T) {
 	containers := map[string]map[string]string{"db": kept("c", KindService, "db")}
 	d, did := sessionEngine(t, containers)
 	run := d.Run
@@ -315,8 +316,8 @@ func TestRemoveSessionServicesWhileTheAppIsBeingRemoved(t *testing.T) {
 		}
 		err := d.RemoveSessionServices(ctx, "h", "c", "db")
 		cancel()
-		if stuck && (err == nil || !strings.Contains(err.Error(), "in progress") || len(*did) != 0) {
-			t.Errorf("an app that stays: %v, did %v; want the refusal and the services left", err, *did)
+		if stuck && (err == nil || !strings.Contains(err.Error(), "in progress") || !slices.Equal(*did, []string{"rm db"})) {
+			t.Errorf("an app that stays: %v, did %v; want the refusal", err, *did)
 		}
 		if !stuck && (err != nil || !slices.Equal(*did, []string{"rm db"}) || tries != 1) {
 			t.Errorf("an app that goes: %v, did %v after %d tries", err, *did, tries)

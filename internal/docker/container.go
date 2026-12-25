@@ -296,20 +296,16 @@ func (d Docker) Remove(ctx context.Context, id string) error {
 // takes the old one's name, so an app left running would reconnect to one
 // without its data.
 func (d Docker) RemoveSessionServices(ctx context.Context, home, checkout string, ids ...string) error {
-	if err := d.removeSessionApp(ctx, home, checkout); err != nil {
-		return fmt.Errorf("remove the app of the session: %w", err)
-	}
+	var failed error
 	for _, id := range ids {
-		if err := d.Remove(ctx, id); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, d.Remove(ctx, id))
 	}
-	// An app being started may have made its container meanwhile. One made
-	// after this finds its services gone.
+	// The app goes last: one being started that is listed too late to be
+	// removed here, or that breaks because it is, finds its services gone.
 	if err := d.removeSessionApp(ctx, home, checkout); err != nil {
-		return fmt.Errorf("remove the app of the session: %w", err)
+		failed = errors.Join(failed, fmt.Errorf("remove the app of the session: %w", err))
 	}
-	return nil
+	return failed
 }
 
 // Removing the app races with a stop of it, and docker refuses to remove a

@@ -90,7 +90,12 @@ func (g cachedGit) Divergence(ctx context.Context, dir, base string) (int, int, 
 }
 
 func (g cachedGit) Source(ctx context.Context, dir string) (evidence.SourceState, error) {
-	v, err := g.reads.Do(g.reads.worktree(dir), key("source", dir), func() (any, error) {
+	return g.source(ctx, dir, g.reads.Do)
+}
+
+// source reads the code of dir through do, which is Do or Redo.
+func (g cachedGit) source(ctx context.Context, dir string, do func(owner, string, func() (any, error)) (any, error)) (evidence.SourceState, error) {
+	v, err := do(g.reads.worktree(dir), key("source", dir), func() (any, error) {
 		return g.Git.Source(ctx, dir)
 	})
 	s, _ := v.(evidence.SourceState)
@@ -127,6 +132,20 @@ func (r *Registry) CacheReads(ttl time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.reads = &listReads{Cache: NewCache(r.clock.Now, ttl), trees: map[string]map[string]bool{}}
+}
+
+// Source returns the code the worktree at root holds, as List reads it: up
+// to the cache's time to live old, and without hashing the worktree again.
+func (r *Registry) Source(ctx context.Context, root string) (evidence.SourceState, error) {
+	return r.listGit().Source(ctx, root)
+}
+
+// SourceNow is Source read afresh; the answer replaces the kept one.
+func (r *Registry) SourceNow(ctx context.Context, root string) (evidence.SourceState, error) {
+	if g, ok := r.listGit().(cachedGit); ok {
+		return g.source(ctx, root, g.reads.Redo)
+	}
+	return r.git.Source(ctx, root)
 }
 
 // listGit is the git List reads through.

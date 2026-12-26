@@ -222,3 +222,62 @@ func TestSessionServicesStart(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionServicesStop(t *testing.T) {
+	const root = "/wt/ca"
+	checkout := evidence.CheckoutID(root)
+	kept := func(id, state string) docker.Container {
+		return docker.Container{ID: id, State: state, Labels: map[string]string{
+			docker.LabelHome: home, docker.LabelCheckout: checkout, docker.LabelKind: docker.KindService,
+			docker.LabelKeep: string(config.KeepSession), docker.LabelService: id,
+		}}
+	}
+	tests := []struct {
+		name    string
+		held    bool
+		lockErr error
+		runs    fakeRuns
+		listErr error
+		fail    map[string]bool
+		want    []string
+		wantErr string
+	}{
+		{name: "stops what runs and removes nothing", want: []string{"stop:db", "stop:redis"}},
+		{name: "a run or the sweeper holds the session", held: true},
+		{name: "a run of the checkout is queued", runs: fakeRuns{active: []Run{{Checkout: checkout}}}},
+		{name: "a run of the worktree is queued", runs: fakeRuns{active: []Run{{Worktree: root}}}},
+		{name: "another worktree's run", runs: fakeRuns{active: []Run{{Checkout: "other", Worktree: "/other"}}}, want: []string{"stop:db", "stop:redis"}},
+		{name: "the runs cannot be listed", runs: fakeRuns{err: errors.New("disk on fire")}, wantErr: "disk on fire"},
+		{name: "the lock cannot be taken", lockErr: errors.New("disk full"), wantErr: "disk full"},
+		{name: "the engine cannot list", listErr: errors.New("no docker"), wantErr: "no docker"},
+		{name: "one that fails does not keep the others up", fail: map[string]bool{"db": true}, want: []string{"stop:db", "stop:redis"}, wantErr: "db: engine said no"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &fakeSessionEngine{fakeEngine: fakeEngine{listErr: tt.listErr, failStop: tt.fail,
+				containers: []docker.Container{kept("db", "running"), kept("old", "exited"), kept("redis", "running")}}}
+			locked := false
+			s := SessionServices{Engine: e, Home: home, Runs: tt.runs, TryLock: func(id string) (func(), bool, error) {
+				if id != checkout {
+					t.Errorf("locked %s", id)
+				}
+				if tt.held || tt.lockErr != nil {
+					return nil, false, tt.lockErr
+				}
+				locked = true
+				return func() { locked = false }, true, nil
+			}}
+			err := s.Stop(context.Background(), root)
+			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Stop = %v, want %q", err, tt.wantErr)
+			}
+			slices.Sort(e.removed)
+			if !slices.Equal(e.removed, tt.want) {
+				t.Errorf("engine did %v, want %v", e.removed, tt.want)
+			}
+			if locked {
+				t.Error("the lock is still held")
+			}
+		})
+	}
+}

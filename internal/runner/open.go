@@ -43,6 +43,9 @@ type WorkspaceEngine interface {
 	// Volume is the volume the container id mounts at dir.
 	Volume(id, dir string) docker.Workspace
 	Remove(ctx context.Context, id string) error
+	// RemoveSessionServices removes a checkout's session services, given by
+	// ID, and its app with them.
+	RemoveSessionServices(ctx context.Context, home, checkout string, ids ...string) error
 }
 
 // specHash is what a session container is made from, so a change to any
@@ -212,9 +215,9 @@ func (o *Opener) prepare(ctx context.Context, root string, ws config.Workspace, 
 		if err != nil {
 			return nil, err
 		}
-		for _, id := range ids {
-			if err := o.Engine.Remove(ctx, id); err != nil {
-				return nil, fmt.Errorf("remove the old service container: %w", err)
+		if len(ids) > 0 {
+			if err := o.Engine.RemoveSessionServices(ctx, o.Home, checkout, ids...); err != nil {
+				return nil, fmt.Errorf("remove the old service containers: %w", err)
 			}
 		}
 	}

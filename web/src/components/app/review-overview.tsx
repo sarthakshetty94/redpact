@@ -4,6 +4,7 @@ import { InlineAlert } from "@/components/ui/alert";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ResizablePane } from "@/components/ui/resizable";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { localUrl } from "@/lib/local-url";
 import { Spinner } from "@/components/ui/spinner";
@@ -90,7 +91,7 @@ export function ReviewOverview({
   failed?: boolean;
   /** session is the worktree's status, read for the services its session keeps. */
   session?: Session;
-  /** onStartServices starts the stopped services and has the status read again. */
+  /** onStartServices starts the stopped services and has the status read again; services of a declared app start with it instead. */
   onStartServices?: () => Promise<unknown>;
   /** app is the repository's app run from this worktree's files. */
   app?: WorktreeApp;
@@ -103,6 +104,7 @@ export function ReviewOverview({
   const subject = title || tree.title || label(tree);
   const prefix = /^(feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert)(?=[: /(])/.exec(subject)?.[0];
   const StatusIcon = statusIcons[statusLabel ?? ""] ?? CircleDashed;
+  const services = session && <SessionServices session={session} onStart={app?.declared ? undefined : onStartServices} />;
   return (
     <section
       aria-label="Work report"
@@ -247,14 +249,19 @@ export function ReviewOverview({
             {statusLabel ?? "No verdict"}
           </span>
         </section>
-        {app?.declared && <AppSection app={app} onApp={onApp} />}
+        {app?.declared && (
+          <>
+            <AppSection app={app} onApp={onApp} />
+            {services}
+          </>
+        )}
         {read && projectId && <TestApps read={read} projectId={projectId} checkoutId={tree.checkoutId} revision={revision ?? 0} />}
         <button onClick={() => open("Tests")} className="flex w-full items-center gap-2 rounded-md text-sm font-medium hover:text-primary">
           <FlaskConical className="size-4 text-muted-foreground" />
           View tests<span className="ml-auto tabular-nums text-muted-foreground">{tests}</span>
           <ArrowUpRight className="size-3.5 text-muted-foreground" />
         </button>
-        {session && <SessionServices session={session} onStart={onStartServices} />}
+        {!app?.declared && services}
         {view?.state === "merged" && !tree.files?.length && view.facts.files.changed > 0 ? (
           <section>
             <h2 className="mb-2 font-medium text-muted-foreground">Files changed</h2>
@@ -319,7 +326,8 @@ function ServiceAddress({ port, address }: { port: number; address: string }) {
 
 // SessionServices lists the services the worktree's session keeps: a
 // running one with each container port and the address it is published at,
-// and those stopped for being idle, which one button starts again.
+// and the stopped ones, which one button starts again. Without onStart they
+// start and stop with the worktree's app.
 function SessionServices({ session, onStart }: { session: Session; onStart?: () => Promise<unknown> }) {
   const [starting, setStarting] = useState(false);
   // The status read before a start ended still says stopped, so the start
@@ -517,7 +525,8 @@ function Report({
 
 const appStates = { starting: "Starting", running: "Running", failed: "Failed", stopped: "Stopped" };
 
-// AppSection starts the app from the worktree's files and links to it.
+// AppSection starts the app from the worktree's files, and its services with
+// it, and links to it.
 function AppSection({ app, onApp }: { app: WorktreeApp; onApp?: (verb: "start" | "stop") => Promise<unknown> }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
@@ -542,6 +551,12 @@ function AppSection({ app, onApp }: { app: WorktreeApp; onApp?: (verb: "start" |
             Restart
           </Button>
         )}
+        {onApp && app.state === "failed" && (
+          // An app that exited leaves its services running.
+          <Button variant="ghost" size="xs" disabled={pending} onClick={() => void ask("stop")}>
+            Stop
+          </Button>
+        )}
         {onApp && (
           <Button variant="outline" size="xs" disabled={pending} onClick={() => void ask(on ? "stop" : "start")}>
             {on ? "Stop" : "Start"}
@@ -558,6 +573,11 @@ function AppSection({ app, onApp }: { app: WorktreeApp; onApp?: (verb: "start" |
           />
         )}
         <span className={app.state === "running" ? "font-medium" : "text-muted-foreground"}>{appStates[app.state]}</span>
+        {app.state === "running" && app.sourceChanged && (
+          <Badge variant="secondary" className="ml-auto" title="The files changed after this app was built. Restart it to run them.">
+            Source changed
+          </Badge>
+        )}
       </p>
       {app.url && (
         <a

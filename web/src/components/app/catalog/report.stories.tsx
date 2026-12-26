@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useMemo, useState } from "react";
+import type { WorktreeApp } from "@/api/generated/checkout";
 import { Button } from "@/components/ui/button";
 import { ready } from "@/components/work/examples";
 import { ReviewOverview } from "../review-overview";
@@ -13,6 +14,7 @@ const body =
   "The selected run now stays open when you refresh the page. Each worktree remembers its own selection.\n\nIf a saved run is no longer available, the latest run opens instead.";
 const running = { mysql: { 3306: "127.0.0.1:55101" }, redis: { 6379: "127.0.0.1:55102" }, web: { 8080: "127.0.0.1:55103" } };
 type Services = "running" | "stopped" | "starting" | "failed";
+type AppState = WorktreeApp["state"];
 type Scenario = "requested" | "markdown" | "ready" | "blocked" | "stale" | "html" | "empty" | "loading" | "error";
 
 // "stopped" starts them after a moment, "starting" never ends and
@@ -33,8 +35,50 @@ function useServices(services: Services) {
   return { session, start };
 }
 
-function ReportPreview({ state = "ready", services = "running" }: { state?: Scenario; services?: Services }) {
+const appServices = { mysql: running.mysql, redis: running.redis };
+const failure = "the build exited with code 1:\nsrc/run-list.tsx(41,7): error TS2322: Type 'string' is not assignable to type 'number'.";
+
+// The app and its services start and stop with one button. A start that
+// failed took its services down again. "changed" runs older files than the
+// worktree has; a Restart takes them as they are.
+function useApp(initial?: AppState | "changed") {
+  const [shown, setState] = useState(initial);
+  const state = shown === "changed" ? "running" : shown;
+  const session = useMemo(
+    () => (state === "running" || state === "starting" ? { services: appServices } : { stoppedServices: Object.keys(appServices) }),
+    [state],
+  );
+  if (!state) {
+    return undefined;
+  }
+  const app: WorktreeApp = {
+    declared: true,
+    state,
+    url: state === "running" ? "http://127.0.0.1:55110" : undefined,
+    detail: state === "failed" ? failure : undefined,
+    sourceChanged: shown === "changed",
+  };
+  async function onApp(verb: "start" | "stop") {
+    if (verb === "start") {
+      setState("starting");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    setState(verb === "start" ? "running" : "stopped");
+  }
+  return { app, onApp, session };
+}
+
+function ReportPreview({
+  state = "ready",
+  services = "running",
+  app,
+}: {
+  state?: Scenario;
+  services?: Services;
+  app?: AppState | "changed";
+}) {
   const { session, start } = useServices(services);
+  const withApp = useApp(app);
   const request = state === "requested" ? "Cover the missing branch." : "";
   const [target, setTarget] = useState<{ name: "Diff" | "Tests"; file?: string }>();
   const empty = state === "empty" || state === "loading" || state === "error";
@@ -92,6 +136,7 @@ function ReportPreview({ state = "ready", services = "running" }: { state?: Scen
           failed={state === "error"}
           session={session}
           onStartServices={start}
+          {...withApp}
         />
       </div>
     </div>
@@ -101,7 +146,7 @@ const meta = {
   title: "Redpact/Worktree/Overview",
   component: ReportPreview,
   parameters: { layout: "fullscreen" },
-  render: (args) => <ReportPreview key={args.state + "-" + args.services} {...args} />,
+  render: (args) => <ReportPreview key={args.state + "-" + args.services + "-" + args.app} {...args} />,
 } satisfies Meta<typeof ReportPreview>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -124,3 +169,9 @@ const pressStart: Story["play"] = async ({ canvas, userEvent }) => {
 export const ServicesStopped: Story = { args: { services: "stopped" } };
 export const ServicesStarting: Story = { args: { services: "starting" }, play: pressStart };
 export const ServicesFailed: Story = { args: { services: "failed" }, play: pressStart };
+
+export const AppRunning: Story = { args: { app: "running" } };
+export const AppSourceChanged: Story = { args: { app: "changed" } };
+export const AppStarting: Story = { args: { app: "starting" } };
+export const AppStopped: Story = { args: { app: "stopped" } };
+export const AppFailed: Story = { args: { app: "failed" } };

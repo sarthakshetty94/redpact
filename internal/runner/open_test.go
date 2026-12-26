@@ -22,10 +22,12 @@ type fakeWorkspaceEngine struct {
 	steps    []string
 	spec     docker.IdleSpec
 	startErr error
-	syncVol  *fakeVolume
-	exit     int
-	execEnv  []string
-	execDir  string
+	// removeErr fails the removal of session services.
+	removeErr error
+	syncVol   *fakeVolume
+	exit      int
+	execEnv   []string
+	execDir   string
 }
 
 func (e *fakeWorkspaceEngine) EnsureNetwork(_ context.Context, name string, labels map[string]string) error {
@@ -82,6 +84,11 @@ func (e *fakeWorkspaceEngine) StartContainer(_ context.Context, id string) error
 func (e *fakeWorkspaceEngine) Restart(_ context.Context, id string) error {
 	e.steps = append(e.steps, "restart "+id)
 	return nil
+}
+
+func (e *fakeWorkspaceEngine) RemoveSessionServices(_ context.Context, home, checkout string, ids ...string) error {
+	e.steps = append(e.steps, "rm services of "+home+" "+checkout+": "+strings.Join(ids, " "))
+	return e.removeErr
 }
 
 func (e *fakeWorkspaceEngine) Remove(_ context.Context, id string) error {
@@ -392,11 +399,46 @@ func TestFullRunClearsSessionServiceDataBeforeSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range e.services {
-		i := slices.Index(e.steps, "rm "+id)
-		if i < 0 || i >= slices.Index(e.steps, "start x") {
-			t.Fatalf("service %s was not removed before workspace start: %v", id, e.steps)
-		}
+	i := slices.Index(e.steps, removedServices)
+	if i < 0 || i >= slices.Index(e.steps, "start x") {
+		t.Fatalf("the services were not removed before workspace start: %v", e.steps)
+	}
+}
+
+var removedServices = "rm services of h0me " + evidence.CheckoutID(wt) + ": redis db"
+
+// What removes the session's services goes through one engine call, which
+// takes the worktree's app with them.
+func TestOpenRemovesSessionServices(t *testing.T) {
+	tests := []struct {
+		name     string
+		keep     config.Keep
+		fresh    bool
+		services []string
+		want     bool
+	}{
+		{name: "full run", keep: config.KeepSession, fresh: true, services: []string{"redis", "db"}, want: true},
+		{name: "a workspace kept for the run only", keep: config.KeepRun, services: []string{"redis", "db"}, want: true},
+		{name: "a change run", keep: config.KeepSession, services: []string{"redis", "db"}},
+		{name: "a full run without services", keep: config.KeepSession, fresh: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &fakeWorkspaceEngine{syncVol: &fakeVolume{}, services: tt.services}
+			o, _, _ := newOpener(e)
+			if _, err := o.open(t.Context(), wt, config.Workspace{Image: "x", Keep: tt.keep}, tt.fresh, "r", io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			got := slices.ContainsFunc(e.steps, func(s string) bool { return strings.HasPrefix(s, "rm services") })
+			if got != tt.want || tt.want && !slices.Contains(e.steps, removedServices) {
+				t.Fatalf("steps = %q, want services removed: %v", e.steps, tt.want)
+			}
+		})
+	}
+	e := &fakeWorkspaceEngine{syncVol: &fakeVolume{}, services: []string{"db"}, removeErr: errors.New("engine said no")}
+	o, _, _ := newOpener(e)
+	if _, err := o.open(t.Context(), wt, config.Workspace{Image: "x"}, true, "r", io.Discard); err == nil || !strings.Contains(err.Error(), "engine said no") {
+		t.Fatalf("open = %v, want the failed removal", err)
 	}
 }
 

@@ -106,7 +106,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 
 // known reads what the runtime keeps of a worktree. Only a set-up
 // worktree (valid or invalid settings) shows its report, and only settings
-// that keep a workspace past a run have session services.
+// that keep a workspace past a run, or have an app, have session services.
 func (h *handler) known(ctx context.Context, loaded runner.Loaded, settingsErr error) statusKnown {
 	var rerr *runner.Error
 	setUp := settingsErr == nil || (errors.As(settingsErr, &rerr) && rerr.Code == runner.SettingsInvalid)
@@ -120,7 +120,7 @@ func (h *handler) known(ctx context.Context, loaded runner.Loaded, settingsErr e
 		out = storedStatus(stored, now)
 	}
 	ws := loaded.Settings.Workspace
-	if settingsErr != nil || ws == nil || ws.Keep == config.KeepRun || h.Services == nil {
+	if settingsErr != nil || ws == nil || ws.Keep == config.KeepRun && loaded.Settings.App == nil || h.Services == nil {
 		return out
 	}
 	services, err := h.Services.List(ctx, loaded.Root)

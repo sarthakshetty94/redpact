@@ -106,12 +106,12 @@ func (b busy) holds(checkout, worktree string) bool {
 // activeRuns marks the checkouts and worktrees of queued and running runs:
 // a run may use its volume before any container exists, while it pulls
 // the image.
-func (s *Sweeper) activeRuns() (busy, error) {
+func activeRuns(from Runs) (busy, error) {
 	b := busy{checkouts: map[string]bool{}, worktrees: map[string]bool{}}
-	if s.Runs == nil {
+	if from == nil {
 		return b, nil
 	}
-	runs, err := s.Runs.Active()
+	runs, err := from.Active()
 	if err != nil {
 		return b, err
 	}
@@ -145,7 +145,7 @@ func (s *Sweeper) sweep(ctx context.Context, only string) (Swept, error) {
 	defer s.mu.Unlock()
 	swept := Swept{Containers: map[string]int{}, Volumes: map[string]int{}}
 
-	held, err := s.activeRuns()
+	held, err := activeRuns(s.Runs)
 	if err != nil {
 		// Without the runs we cannot tell which volumes are about to be
 		// used, nor which containers are a live run's.
@@ -424,7 +424,7 @@ func (s *Sweeper) Release(ctx context.Context, dir string) (Released, error) {
 		return Released{}, &ReleaseError{Code: ReleaseNoWorktree, Err: err}
 	}
 	out := Released{Worktree: root, Checkout: evidence.CheckoutID(root), Containers: []string{}, Volumes: []string{}}
-	held, err := s.activeRuns()
+	held, err := activeRuns(s.Runs)
 	if err != nil {
 		return out, err
 	}

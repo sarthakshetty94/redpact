@@ -67,7 +67,7 @@ it.each([
   { state: "stopped", want: "Stopped", buttons: ["Start"] },
   { state: "starting", want: "Starting", buttons: ["Stop"] },
   { state: "running", url: "http://127.0.0.1:55009", want: "127.0.0.1:55009", buttons: ["Restart", "Stop"] },
-  { state: "failed", detail: "the build exited with code 2", want: "the build exited with code 2", buttons: ["Start"] },
+  { state: "failed", detail: "the build exited with code 2", want: "the build exited with code 2", buttons: ["Stop", "Start"] },
 ] as const)("shows the worktree's app when $state", async ({ want, buttons, ...app }) => {
   const onApp = vi.fn(async () => {});
   render(
@@ -87,6 +87,50 @@ it.each([
   expect([...section.querySelectorAll("button")].map((b) => b.textContent)).toEqual(buttons);
   fireEvent.click(screen.getByRole("button", { name: buttons[0] }));
   await waitFor(() => expect(onApp).toHaveBeenCalledWith(buttons[0] === "Stop" ? "stop" : "start"));
+});
+
+it.each([{ declared: true }, { declared: false }])("offers one start when the app is declared: $declared", async ({ declared }) => {
+  const onApp = vi.fn(async () => {});
+  const onStartServices = vi.fn(async () => {});
+  render(
+    <ReviewOverview
+      tree={tree}
+      title=""
+      base="main"
+      tests={0}
+      open={vi.fn()}
+      loading={false}
+      app={{ declared, state: "stopped" }}
+      onApp={onApp}
+      session={{ stoppedServices: ["postgres"] }}
+      onStartServices={onStartServices}
+    />,
+  );
+  expect(screen.getByRole("region", { name: "Services" }).textContent).toContain("postgres");
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+  await waitFor(() => expect(declared ? onApp : onStartServices).toHaveBeenCalledTimes(1));
+  expect(declared ? onStartServices : onApp).not.toHaveBeenCalled();
+});
+
+it.each([
+  { state: "running", sourceChanged: true, shown: true },
+  { state: "running", sourceChanged: false, shown: false },
+  { state: "running", shown: false },
+  { state: "starting", sourceChanged: true, shown: false },
+] as const)("says whether the source of an app changed: $state, $sourceChanged", ({ shown, ...app }) => {
+  render(
+    <ReviewOverview
+      tree={tree}
+      title=""
+      base="main"
+      tests={0}
+      open={vi.fn()}
+      loading={false}
+      app={{ declared: true, ...app }}
+      onApp={async () => {}}
+    />,
+  );
+  expect(!!screen.queryByText("Source changed")).toBe(shown);
 });
 
 it("shows no app section for a repository without an app", () => {

@@ -206,3 +206,30 @@ func TestLocateSkipsReviewState(t *testing.T) {
 		t.Fatalf("locating the checkout read its source %d times", got)
 	}
 }
+
+// Source shares List's read; SourceNow reads the code again, and what it
+// read is what the next ones get.
+func TestRegistrySourceSharesListReads(t *testing.T) {
+	ctx := context.Background()
+	fg := &tallyGit{}
+	r := listedRegistry(t, fg, &movingClock{now: t0})
+	r.CacheReads(time.Minute)
+	r.List()
+	fg.source["/wt/a"] = evidence.SourceState{Commit: "c2"}
+	steps := []struct {
+		name  string
+		read  func(context.Context, string) (evidence.SourceState, error)
+		want  string
+		reads int32
+	}{
+		{"kept", r.Source, "c1", 1},
+		{"afresh", r.SourceNow, "c2", 2},
+		{"kept again", r.Source, "c2", 2},
+	}
+	for _, s := range steps {
+		got, err := s.read(ctx, "/wt/a")
+		if err != nil || got.Commit != s.want || fg.sources.Load() != s.reads {
+			t.Errorf("%s: %+v, %v after %d reads; want %s after %d", s.name, got, err, fg.sources.Load(), s.want, s.reads)
+		}
+	}
+}

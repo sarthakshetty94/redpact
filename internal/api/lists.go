@@ -114,16 +114,12 @@ var ProjectCodes = []string{
 	string(setup.ListExists), string(setup.NoList), string(setup.NotMember), string(setup.NoRemote), string(setup.StackExists), "internal",
 }
 
-var projectRefusals = refusals{other: http.StatusBadRequest, codes: map[string]refusal{
-	string(setup.ProjectNoWorktree):  {},
-	string(setup.ListInvalid):        {},
-	string(setup.ProjectNotChecked):  {http.StatusConflict},
-	string(setup.ProjectCheckFailed): {http.StatusConflict},
-	string(setup.ListExists):         {http.StatusConflict},
-	string(setup.NoList):             {http.StatusNotFound},
-	string(setup.NotMember):          {},
-	string(setup.NoRemote):           {},
-	string(setup.StackExists):        {http.StatusConflict},
+var projectRefusals = refusals{other: http.StatusBadRequest, codes: map[string]int{
+	string(setup.ProjectNotChecked):  http.StatusConflict,
+	string(setup.ProjectCheckFailed): http.StatusConflict,
+	string(setup.ListExists):         http.StatusConflict,
+	string(setup.NoList):             http.StatusNotFound,
+	string(setup.StackExists):        http.StatusConflict,
 }}
 
 // ProjectRefusal is the answer to a list request that could not be done.
@@ -147,9 +143,6 @@ func (h *handler) scanLists(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !h.listsReady(w) {
-		return
-	}
 	status, out := projectScanAnswer(h.Lists.Scan(r.Context(), req.Dirs))
 	writeJSON(w, status, out)
 }
@@ -171,7 +164,7 @@ func projectScanAnswer(res setup.ProjectScanResult, err error) (int, ProjectOutp
 
 func (h *handler) checkList(w http.ResponseWriter, r *http.Request) {
 	var req ProjectCheckRequest
-	if !decode(w, r, &req) || !h.listsReady(w) {
+	if !decode(w, r, &req) {
 		return
 	}
 	res, err := h.Lists.Check(r.Context(), []byte(req.List))
@@ -181,7 +174,7 @@ func (h *handler) checkList(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) applyList(w http.ResponseWriter, r *http.Request) {
 	var req ProjectApplyRequest
-	if !decode(w, r, &req) || !h.listsReady(w) {
+	if !decode(w, r, &req) {
 		return
 	}
 	res, err := h.Lists.Apply(r.Context(), []byte(req.List), req.Replace)
@@ -203,20 +196,9 @@ func (h *handler) saveList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "dir must be an absolute path")
 		return
 	}
-	if !h.listsReady(w) {
-		return
-	}
 	res, err := h.Lists.Save(r.Context(), req.Name, req.Dir, req.Replace)
 	status, out := projectSaveAnswer(res, err, req.Name)
 	writeJSON(w, status, out)
-}
-
-func (h *handler) listsReady(w http.ResponseWriter) bool {
-	if h.Lists != nil {
-		return true
-	}
-	writeJSON(w, http.StatusServiceUnavailable, ProjectOutput{Error: &Problem{Code: "internal", Message: "this runtime cannot keep project lists"}})
-	return false
 }
 
 // projectCheckAnswer turns a list check into its HTTP status and answer.

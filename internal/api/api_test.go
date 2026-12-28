@@ -73,9 +73,10 @@ func newServer(t *testing.T, web fstest.MapFS) *server {
 	s := &server{runs: &fakeRuns{}, reports: &fakeReports{}, diagrams: &fakeDiagrams{}, deliveries: &fakeDeliveries{}, questions: &fakeQuestions{}, skills: &fakeSkills{}, setup: &fakeSetup{}, environ: &fakeEnvironment{}, secrets: &memSecrets{values: map[string]string{}}, adder: &fakeAdder{}, updates: &fakeUpdates{}, releaser: &fakeReleaser{}, lists: &fakeLists{}, vault: &fakeVault{values: map[string]string{}}, explorer: &fakeExplorer{}, services: &fakeSessionServices{}, worktrees: &fakeWorktrees{}, baseApps: &fakeBaseApps{}, worktreeApps: &fakeWorktreeApps{}, bus: checkout.NewBus(100), done: make(chan struct{}), now: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)}
 	s.signIns = &agent.SignInService{Secrets: s.secrets}
 	cfg := Config{
-		Version: "1.2.3",
-		Token:   token,
-		Runs:    s.runs,
+		Explorations: func(string) ([]evidence.Exploration, error) { return nil, nil },
+		Version:      "1.2.3",
+		Token:        token,
+		Runs:         s.runs,
 		Checkouts: fakeCheckouts{
 			"aaaaaaaaaaaa": {ID: "aaaaaaaaaaaa", Path: "/wt/a", RepoID: "r1", Repo: "/repo", LastRunID: new("r1")},
 			// A worktree added but never tested.
@@ -596,6 +597,8 @@ func (f fakeCheckouts) List() []evidence.Checkout {
 	slices.SortFunc(out, func(a, b evidence.Checkout) int { return strings.Compare(a.ID, b.ID) })
 	return out
 }
+
+func (f fakeCheckouts) Known() []evidence.Checkout { return f.List() }
 
 func (f fakeCheckouts) Get(id string) (evidence.Checkout, bool) {
 	c, ok := f[id]

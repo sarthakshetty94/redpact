@@ -34,10 +34,6 @@ func status(ctx context.Context, args []string, env Env) int {
 	if len(args) > 0 {
 		return argumentError(env.Stderr, "redpact status", "unexpected argument", args[0])
 	}
-	if env.Status == nil {
-		printJSON(env, api.StatusOutput{Error: &api.Problem{Code: "internal", Message: "status is not available in this build"}})
-		return ExitEnv
-	}
 	answer, err := env.Status.Status(ctx, env.Dir)
 	if err != nil {
 		answer = api.StatusAnswer{StatusOutput: api.StatusOutput{Error: unreached(err, api.StatusCodes)}}

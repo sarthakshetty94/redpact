@@ -71,10 +71,6 @@ func result(ctx context.Context, args []string, env Env) int {
 			req.Summary, req.FileError = "", err.Error()
 		}
 	}
-	if env.Reporter == nil {
-		printJSON(env, api.ResultOutput{Error: &api.Problem{Code: "internal", Message: "reports are not available in this build"}})
-		return ExitEnv
-	}
 	out, err := env.Reporter.Result(ctx, req)
 	if err != nil && (ctx.Err() != nil || errors.Is(err, context.Canceled)) {
 		printJSON(env, api.ResultOutput{

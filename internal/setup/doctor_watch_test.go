@@ -37,6 +37,7 @@ func TestWatch(t *testing.T) {
 	}}}
 	files := fakeDoctorFiles{
 		"/src/api":                          true,
+		"/src/blog":                         true,
 		"/src/web":                          true,
 		"/src/web/.redpact/settings.json":   true,
 		"/src/gone/.redpact/settings.json":  false,
@@ -44,6 +45,8 @@ func TestWatch(t *testing.T) {
 		"/src/other/.redpact/settings.json": false,
 	}
 	checkouts := fakeCheckouts{
+		// Used last, so first, though its path sorts later.
+		{ID: "c6", Repo: "/src/blog", RepoID: "r-blog", Path: "/src/blog"},
 		{ID: "c1", Repo: "/src/api", RepoID: "r-api", Path: "/wt/api-1"},
 		{ID: "c2", Repo: "/src/web", RepoID: "r-web", Path: "/src/web"},
 		{ID: "c3", Repo: "/src/api", RepoID: "r-api", Path: "/wt/api-2"},
@@ -56,7 +59,7 @@ func TestWatch(t *testing.T) {
 	w := &DoctorWatch{Machine: machine, Checkouts: checkouts, Files: files, Runtime: rt, Now: func() time.Time { return now }, TTL: 10 * time.Second}
 
 	got := w.State(context.Background(), false)
-	want := NewEnvironment(machine.report, rt, []Unset{{RepoID: "r-api", Name: "api", Path: "/src/api"}}, now)
+	want := NewEnvironment(machine.report, rt, []Unset{{RepoID: "r-blog", Name: "blog", Path: "/src/blog"}, {RepoID: "r-api", Name: "api", Path: "/src/api"}}, now)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("State =\n%+v\nwant\n%+v", got, want)
 	}
@@ -126,7 +129,7 @@ func (f *fakeMachine) Machine(ctx context.Context) Report {
 
 type fakeCheckouts []evidence.Checkout
 
-func (f fakeCheckouts) List() []evidence.Checkout { return f }
+func (f fakeCheckouts) Known() []evidence.Checkout { return f }
 
 // fakeDoctorFiles maps paths to whether they exist; others do not.
 type fakeDoctorFiles map[string]bool

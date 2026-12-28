@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"maps"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -149,13 +148,13 @@ func (d Docker) createService(ctx context.Context, s Spec, name string, kept boo
 	if s.Snapshot != nil {
 		args = append(args, "--mount", "type=volume,target="+s.Snapshot.Volume+",volume-nocopy")
 	}
-	for _, k := range sorted(s.Labels) {
+	for _, k := range sortedKeys(s.Labels) {
 		args = append(args, "--label", k+"="+s.Labels[k])
 	}
 	if s.Network != "" {
 		args = append(args, "--network", s.Network)
 	}
-	for _, k := range sorted(s.Env) {
+	for _, k := range sortedKeys(s.Env) {
 		args = append(args, "-e", k+"="+s.Env[k])
 	}
 	publish, err := d.publish(ctx, s.Ports)
@@ -341,13 +340,4 @@ func randomName() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	return "redpact-" + hex.EncodeToString(b)
-}
-
-func sorted(m map[string]string) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

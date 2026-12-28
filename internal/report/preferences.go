@@ -10,8 +10,8 @@ import (
 
 // Preferences are the person's choices for reports and deliveries: a
 // repository's settings over the machine's config.json in Home. Settings
-// that cannot be read count as unset: the guide and next still say
-// something useful, and status reports the broken file itself.
+// that cannot be read count as unset; status reports the broken file
+// itself.
 type Preferences struct {
 	// Home is the data folder; empty means no machine settings.
 	Home string

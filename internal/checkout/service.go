@@ -53,12 +53,11 @@ type Files interface {
 	ReadFile(name string) ([]byte, error)
 }
 
-// settingsPath is where a repository keeps its settings.
-const settingsPath = ".redpact/settings.json"
-
-// Checkouts lists the known checkouts, most recently updated first.
+// Checkouts lists the known checkouts, most recently updated first. List
+// reads the git of each; Known answers from memory.
 type Checkouts interface {
 	List() []evidence.Checkout
+	Known() []evidence.Checkout
 	Locate(id string) (evidence.Checkout, bool)
 	// Heard drops what List kept that an event may have made old, and
 	// tells what that is.
@@ -113,9 +112,10 @@ func NewService(git BoardGit, files Files, checkouts Checkouts) *Service {
 }
 
 // anyCheckout finds a checkout of repository id; only a repository with a
-// known checkout may be read.
+// known checkout may be read. Its branch and verdict are as the last run
+// left them.
 func (s *Service) anyCheckout(id string) (evidence.Checkout, error) {
-	return findCheckout(id, s.checkouts.List())
+	return findCheckout(id, s.checkouts.Known())
 }
 
 func findCheckout(id string, all []evidence.Checkout) (evidence.Checkout, error) {
@@ -292,7 +292,7 @@ func (s *Service) Tests(_ context.Context, id string) (config.Listing, error) {
 	if err != nil {
 		return config.Listing{}, err
 	}
-	data, err := s.files.ReadFile(filepath.Join(c.Repo, settingsPath))
+	data, err := s.files.ReadFile(filepath.Join(c.Repo, config.SettingsFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return config.Missing(), nil
 	}

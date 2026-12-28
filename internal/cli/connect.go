@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/wo658/redpact/internal/api"
 	"github.com/wo658/redpact/internal/setup"
 )
 
@@ -18,7 +19,7 @@ type connectOutput struct {
 	Repo     string           `json:"repo,omitempty"`
 	Settings *connectSettings `json:"settings,omitempty"`
 	Skill    *connectSkill    `json:"skill,omitempty"`
-	Error    *errorOut        `json:"error,omitempty"`
+	Error    *api.Problem     `json:"error,omitempty"`
 }
 
 type connectSettings struct {
@@ -46,11 +47,11 @@ func connect(ctx context.Context, args []string, env Env) int {
 	switch {
 	case errors.As(err, &perr):
 		printJSON(env, connectOutput{
-			Error: &errorOut{Code: string(perr.Code), Message: perr.Err.Error()},
+			Error: &api.Problem{Code: string(perr.Code), Message: perr.Err.Error()},
 		})
 		return ExitInput
 	case err != nil:
-		printJSON(env, connectOutput{Error: &errorOut{Code: "internal", Message: err.Error()}})
+		printJSON(env, connectOutput{Error: &api.Problem{Code: "internal", Message: err.Error()}})
 		return ExitEnv
 	}
 

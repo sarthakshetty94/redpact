@@ -60,7 +60,7 @@ export type Target = typeof TargetClaude | typeof TargetCodex;
  */
 export const ScopeUser = "user";
 /**
- * ScopeRepo installs into the worktree that contains Request.Dir.
+ * ScopeRepo installs into the worktree that contains ConnectorRequest.Dir.
  */
 export const ScopeRepo = "repo";
 export type Scope = typeof ScopeUser | typeof ScopeRepo;

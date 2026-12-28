@@ -119,11 +119,12 @@ func TestWorkReadsAfreshByDefault(t *testing.T) {
 	}
 }
 
-func TestGraphListsCheckoutsOnce(t *testing.T) {
+// The graph finds its repository in memory, so it lists no checkout.
+func TestGraphListsNoCheckout(t *testing.T) {
 	s, _ := boardService()
 	checkouts := &countingCheckouts{fakeCheckouts: s.checkouts.(fakeCheckouts)}
 	s.checkouts = checkouts
-	if _, err := s.Graph(t.Context(), "r1"); err != nil || checkouts.lists != 1 {
-		t.Fatalf("lists = %d, error = %v; want one list", checkouts.lists, err)
+	if _, err := s.Graph(t.Context(), "r1"); err != nil || checkouts.lists != 0 {
+		t.Fatalf("lists = %d, error = %v; want none", checkouts.lists, err)
 	}
 }

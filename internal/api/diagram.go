@@ -48,13 +48,11 @@ type DiagramRequest struct {
 // DiagramCodes are the error codes `redpact project diagram` prints.
 var DiagramCodes = []string{"page_unreadable", "too_large", "invalid_request", string(runner.NoWorktree), string(runner.GitMissing), "runtime_mismatch", "internal"}
 
-var diagramRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
-	"page_unreadable":         {},
-	"too_large":               {http.StatusRequestEntityTooLarge},
-	"invalid_request":         {http.StatusBadRequest},
-	string(runner.NoWorktree): {http.StatusUnprocessableEntity},
-	string(runner.GitMissing): {http.StatusServiceUnavailable},
-	"runtime_mismatch":        {},
+var diagramRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]int{
+	"too_large":               http.StatusRequestEntityTooLarge,
+	"invalid_request":         http.StatusBadRequest,
+	string(runner.NoWorktree): http.StatusUnprocessableEntity,
+	string(runner.GitMissing): http.StatusServiceUnavailable,
 }}
 
 // diagramFailure is the answer for an error code of DiagramCodes.

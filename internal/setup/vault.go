@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/wo658/redpact/internal/config"
 	"github.com/wo658/redpact/internal/evidence"
 )
 
@@ -135,7 +136,7 @@ func (s VaultService) Unset(repoID, name string) (bool, error) {
 
 // CheckName refuses a name no environment variable can have.
 func CheckName(name string) error {
-	if !evidence.ValidEnvName(name) {
+	if !config.ValidEnvName(name) {
 		return &VaultError{Code: InvalidName, Err: errors.New("a name must match [A-Za-z_][A-Za-z0-9_]*")}
 	}
 	return nil

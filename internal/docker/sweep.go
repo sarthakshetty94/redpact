@@ -157,7 +157,7 @@ func (d Docker) inspect(ctx context.Context, cmd, names []string) ([]byte, error
 
 func filters(labels map[string]string) []string {
 	var args []string
-	for _, k := range sorted(labels) {
+	for _, k := range sortedKeys(labels) {
 		args = append(args, "--filter", "label="+k+"="+labels[k])
 	}
 	return args

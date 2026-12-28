@@ -119,13 +119,6 @@ func TestStatusRejectsArguments(t *testing.T) {
 	}
 }
 
-func TestStatusWithoutARuntime(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if exit := Run(context.Background(), []string{"status"}, Env{Dir: "/repo", Stdout: &stdout, Stderr: &stderr}); exit != ExitEnv {
-		t.Fatalf("exit code = %d, want %d", exit, ExitEnv)
-	}
-}
-
 func assertJSON(t *testing.T, got []byte, want string) {
 	t.Helper()
 	var g, w any

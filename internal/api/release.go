@@ -35,21 +35,16 @@ type ReleaseFailure struct {
 // ReleaseCodes are the error codes a release answers with.
 var ReleaseCodes = []string{string(runner.ReleaseNoWorktree), string(runner.GitMissing), string(runner.ReleaseBusy), string(runner.ReleasePartial), string(runner.ReleaseEngineFailed), "internal"}
 
-var releaseRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
-	string(runner.ReleaseNoWorktree):   {http.StatusBadRequest},
-	string(runner.GitMissing):          {http.StatusServiceUnavailable},
-	string(runner.ReleaseBusy):         {http.StatusConflict},
-	string(runner.ReleasePartial):      {},
-	string(runner.ReleaseEngineFailed): {http.StatusServiceUnavailable},
+var releaseRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]int{
+	string(runner.ReleaseNoWorktree):   http.StatusBadRequest,
+	string(runner.GitMissing):          http.StatusServiceUnavailable,
+	string(runner.ReleaseBusy):         http.StatusConflict,
+	string(runner.ReleaseEngineFailed): http.StatusServiceUnavailable,
 }}
 
 func (h *handler) release(w http.ResponseWriter, r *http.Request) {
 	c, ok := h.checkoutAt(w, r)
 	if !ok {
-		return
-	}
-	if h.Releaser == nil {
-		writeJSON(w, http.StatusServiceUnavailable, ReleaseOutput{Error: &Problem{Code: "internal", Message: "this runtime cannot release workspace volumes"}})
 		return
 	}
 	// Once started, removals finish whether or not the client waits.

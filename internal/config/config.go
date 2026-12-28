@@ -220,12 +220,12 @@ func parseTest(name string, t fileTest) (Def, string, error) {
 		add("dir must be a relative path inside the worktree")
 	}
 	for _, v := range t.Env.Passthrough {
-		if !validEnvName(v) {
+		if !ValidEnvName(v) {
 			add("env.passthrough: invalid variable name %q", v)
 		}
 	}
 	for _, v := range sortedKeys(t.Env.Set) {
-		if !validEnvName(v) {
+		if !ValidEnvName(v) {
 			add("env.set: invalid variable name %q", v)
 		}
 	}
@@ -298,8 +298,9 @@ func checkResults(r Results) []error {
 	return problems
 }
 
-// validEnvName accepts the portable shell variable names.
-func validEnvName(name string) bool {
+// ValidEnvName reports whether name can be an environment variable:
+// [A-Za-z_][A-Za-z0-9_]*.
+func ValidEnvName(name string) bool {
 	if name == "" {
 		return false
 	}
@@ -333,7 +334,7 @@ func parseApp(f fileApp) (*App, error) {
 		add("dir must be a relative path inside the repository")
 	}
 	for _, k := range sortedKeys(f.Env) {
-		if !validEnvName(k) {
+		if !ValidEnvName(k) {
 			add("env: invalid variable name %q", k)
 			continue
 		}

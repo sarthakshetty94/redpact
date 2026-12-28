@@ -34,7 +34,7 @@ func TestErrorCodesAreAnswered(t *testing.T) {
 			},
 		},
 		{
-			name: "status", codes: StatusCodes, refused: keys(statusRefusals.codes),
+			name: "status", codes: StatusCodes,
 			answer: func(c string) *Problem {
 				if c == "internal" {
 					return statusOf(runner.Loaded{}, fail, statusKnown{}).Error

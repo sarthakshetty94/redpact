@@ -28,17 +28,9 @@ type statusKnown struct {
 	ServicesError string
 }
 
-// StatusCodes are the error codes a status answers with.
+// StatusCodes are the error codes a status answers with. A status the
+// runtime could take is answered with 200, its refusal in the body.
 var StatusCodes = []string{string(runner.NoWorktree), string(runner.GitMissing), string(runner.NotSetup), string(runner.SettingsInvalid), "internal"}
-
-// statusRefusals has no statuses: a status the runtime could take is
-// answered with 200, its refusal in the body.
-var statusRefusals = refusals{codes: map[string]refusal{
-	string(runner.NoWorktree):      {},
-	string(runner.GitMissing):      {},
-	string(runner.NotSetup):        {},
-	string(runner.SettingsInvalid): {},
-}}
 
 // storedStatus is what status tells of a stored report as of the code the
 // worktree holds now; a report nobody wrote to is none.
@@ -138,11 +130,9 @@ func servicesView(kept runner.KeptServices) ServicesView {
 
 // sessionRefusals are the codes a start or a stop of a session's services
 // answers with.
-var sessionRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
-	string(runner.SessionBusy):         {http.StatusConflict},
-	string(runner.SessionEngineFailed): {http.StatusServiceUnavailable},
-	string(runner.SessionNotReady):     {},
-	string(runner.SessionNotStopped):   {},
+var sessionRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]int{
+	string(runner.SessionBusy):         http.StatusConflict,
+	string(runner.SessionEngineFailed): http.StatusServiceUnavailable,
 }}
 
 func sessionRefused(err error) (int, *Problem) {

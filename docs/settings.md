@@ -120,6 +120,11 @@ The list's format is in
 [`schema/stack.schema.json`](../schema/stack.schema.json)
 (`redpact schema stack`).
 
+**Infrastructure → Services** shows an external service's addresses, taken
+from the URLs in its `env` and its variants' `env`, and whether each accepts
+a connection from this machine. Only the scheme, host and port are shown. An
+address a variant names in `secrets` is not listed.
+
 A repository whose app another test needs describes how to build and start
 it under `app` in its settings. A container service can start from seeded
 data with a `snapshot`. The redpact skill explains both.

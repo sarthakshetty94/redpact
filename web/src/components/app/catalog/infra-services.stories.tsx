@@ -30,6 +30,7 @@ const compose = (name: string, repo: string, composeService = name): Service => 
   path: "compose.yml",
   composeService,
 });
+const external = (name: string, rest: Partial<Service> = {}): Service => ({ name, kind: "external", state: "ready", ...rest });
 const nudge = [app("app", { repo: "nudge", uses: ["postgres"] }), compose("postgres", "nudge")];
 
 const meta = {
@@ -91,6 +92,15 @@ export const DockerDown: Story = {
   args: { services: [nudge[0], { ...nudge[1], state: "down", detail: "Docker is not reachable" }] },
 };
 
+const externals = [
+  app("wiki", { uses: ["prometheus", "exporter", "llm=api"] }),
+  external("prometheus", { addresses: [{ url: "http://localhost:9090", reachable: true }] }),
+  external("exporter", { addresses: [{ url: "http://localhost:9400", reachable: false }] }),
+  external("warehouse", { addresses: [{ url: "postgres://warehouse.internal.example.com:5432", reachable: true }] }),
+  external("llm", { variants: ["api", "mock"], addresses: [{ variant: "mock", url: "http://localhost:8089", reachable: true }] }),
+];
+export const ExternalServices: Story = { args: { services: externals } };
+
 /** The page beside the sidebar in a window half a screen wide. */
 export const HalfWindow: Story = {
   args: {
@@ -105,3 +115,5 @@ export const HalfWindow: Story = {
     ),
   ],
 };
+
+export const ExternalServicesHalfWindow: Story = { ...HalfWindow, args: { services: externals } };

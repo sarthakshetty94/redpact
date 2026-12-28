@@ -4,8 +4,11 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/wo658/redpact/internal/config"
@@ -21,6 +24,17 @@ type Lists interface {
 // Engine tells whether the Docker engine answers.
 type Engine interface {
 	Reachable(ctx context.Context) bool
+}
+
+// Dialer opens and closes one TCP connection.
+type Dialer interface {
+	Dial(ctx context.Context, host string, port int) error
+}
+
+// dialed is whether an address accepted a connection, and when that was.
+type dialed struct {
+	at time.Time
+	ok bool
 }
 
 // Instances reports the services running now for a project.
@@ -39,6 +53,10 @@ type listed struct {
 // per repository, and the web reads repositories on every event; a list a
 // person just saved shows within this time.
 const listsTTL = 5 * time.Second
+
+// dialTTL is how long an address's answer stays in use: the web reads the
+// stack on every event and from every tab.
+const dialTTL = 5 * time.Second
 
 // lists returns every list that parses, read at most once per listsTTL.
 func (s *Service) lists(ctx context.Context) []listed {
@@ -219,7 +237,57 @@ func (s *Service) Stack(ctx context.Context, projectID string) (Stack, error) {
 		}
 		out.Services = append(out.Services, svc)
 	}
+	s.addAddresses(ctx, list, out.Services)
 	return out, nil
+}
+
+// addAddresses fills in where external services are and whether each
+// address answers. They are tried at once, so one that is away does not
+// hold up the others.
+func (s *Service) addAddresses(ctx context.Context, list config.ServiceList, services []StackService) {
+	if s.Dialer == nil {
+		return
+	}
+	var wg sync.WaitGroup
+	for i := range services {
+		addresses := config.Addresses(list.Services[services[i].Name])
+		if len(addresses) == 0 {
+			continue
+		}
+		shown := make([]ServiceAddress, len(addresses))
+		services[i].Addresses = shown
+		for j, a := range addresses {
+			wg.Go(func() {
+				shown[j] = ServiceAddress{Variant: a.Variant, URL: a.URL, Reachable: s.answers(ctx, a.Host, a.Port)}
+			})
+		}
+	}
+	wg.Wait()
+}
+
+// answers reports whether an address accepts a connection, trying it at
+// most once per dialTTL.
+func (s *Service) answers(ctx context.Context, host string, port int) bool {
+	key := net.JoinHostPort(host, strconv.Itoa(port))
+	now := s.now()
+	s.dialsMu.Lock()
+	last, tried := s.dials[key]
+	s.dialsMu.Unlock()
+	if tried && now.Sub(last.at) < dialTTL && !now.Before(last.at) {
+		return last.ok
+	}
+	ok := s.Dialer.Dial(ctx, host, port) == nil
+	if !ok && ctx.Err() != nil {
+		// The reader left; that says nothing about the address.
+		return false
+	}
+	s.dialsMu.Lock()
+	defer s.dialsMu.Unlock()
+	if s.dials == nil {
+		s.dials = map[string]dialed{}
+	}
+	s.dials[key] = dialed{at: now, ok: ok}
+	return ok
 }
 
 func describeService(svc config.Service, running []Instance, engineUp bool) StackService {

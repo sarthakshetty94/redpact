@@ -75,6 +75,18 @@ type StackService struct {
 	Variants  []string     `json:"variants"`
 	Uses      []string     `json:"uses"`
 	Instances []Instance   `json:"instances"`
+	// Addresses are where an external service is, left out for others.
+	Addresses []ServiceAddress `json:"addresses,omitempty"`
+}
+
+// ServiceAddress is one address of an external service.
+type ServiceAddress struct {
+	// Variant is the variant that gives it, left out for the service's own.
+	Variant string `json:"variant,omitempty"`
+	// URL is the scheme, host and port alone: the rest may hold a secret.
+	URL string `json:"url"`
+	// Reachable is true when the address accepted a connection.
+	Reachable bool `json:"reachable"`
 }
 
 // InstanceState is where a running copy of a service stands.

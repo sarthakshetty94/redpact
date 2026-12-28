@@ -402,6 +402,27 @@ export interface StackService {
   variants: string[];
   uses: string[];
   instances: Instance[];
+  /**
+   * Addresses are where an external service is, left out for others.
+   */
+  addresses?: ServiceAddress[];
+}
+/**
+ * ServiceAddress is one address of an external service.
+ */
+export interface ServiceAddress {
+  /**
+   * Variant is the variant that gives it, left out for the service's own.
+   */
+  variant?: string;
+  /**
+   * URL is the scheme, host and port alone: the rest may hold a secret.
+   */
+  url: string;
+  /**
+   * Reachable is true when the address accepted a connection.
+   */
+  reachable: boolean;
 }
 /**
  * InstanceState is where a running copy of a service stands.

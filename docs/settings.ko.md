@@ -112,6 +112,10 @@ MongoDB 포트는 컴퓨터에 설치된 클라이언트로 엽니다. `keep: "r
 [`schema/stack.schema.json`](../schema/stack.schema.json)에
 있습니다(`redpact schema stack`).
 
+**Infrastructure → Services**는 외부 서비스의 `env`와 변형의 `env`에 적힌 URL에서
+주소를 읽어, 이 컴퓨터에서 연결되는지와 함께 보여 줍니다. 스킴, 호스트, 포트만
+표시하며, 변형의 `secrets`에 이름만 적은 주소는 나오지 않습니다.
+
 다른 테스트가 앱을 필요로 하는 저장소는 설정의 `app`에 앱을 빌드하고 띄우는
 방법을 적습니다. 컨테이너 서비스는 `snapshot`으로 미리 채운 데이터에서 시작할
 수 있습니다. 둘 다 redpact skill에 설명이 있습니다.

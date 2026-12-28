@@ -12,7 +12,7 @@ Exit codes are in [commands.md](commands.md).
 |---|---|
 | `no_worktree` | the folder is not inside a git worktree |
 | `git_missing` | git is not installed or cannot run; the user installs it (`redpact doctor` lists what is missing) |
-| `not_setup` | `.redpact/settings.json` is missing; set Redpact up only if the user asks |
+| `not_setup` | `.redpact/settings.json` is missing here and in the main worktree; set Redpact up only if the user asks |
 | `settings_invalid` | the settings file cannot be used, as `message` says; change it only when setting Redpact up is your task |
 | `no_tests_matched` | a name you passed is not in `tests` |
 | `not_tested` | the worktree has no run yet |

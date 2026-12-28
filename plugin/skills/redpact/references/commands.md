@@ -11,7 +11,9 @@ stderr. An answer is a resource, or `"ok": false` with `error.code` and
  "settings": {"found": true, "valid": true, "tests": ["unit"], "warnings": []}}
 ```
 
-`settings.found` is false when `.redpact/settings.json` is missing;
+`settings.found` is false when `.redpact/settings.json` is missing, both here
+and in the repository's main worktree, whose file a worktree without its own
+uses;
 `settings.valid` is false when it cannot be used. When `ok` is false, `error`
 says why. Status never runs tests. For a workspace session, `services` lists running
 services by name and maps each container TCP port to its host address, and

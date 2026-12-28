@@ -860,3 +860,19 @@ func equalBaseApp(a, b checkout.BaseApp) bool {
 	a.StartedAt, b.StartedAt, a.Update, b.Update = nil, nil, nil, nil
 	return a == b
 }
+
+// People keep the settings out of Git, and then the commit has none.
+func TestBaseAppReadsSettingsKeptOutOfGit(t *testing.T) {
+	f := newBaseFixture()
+	f.files.m = map[string]string{"/src/app/.redpact/settings.json": baseAppSettings}
+	got, err := f.apps.Start(context.Background(), "/wt/feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != checkout.BaseAppStateRunning {
+		t.Fatalf("state = %s (%s), want running", got.State, got.Detail)
+	}
+	if !slices.Equal(*f.copies, []string{"app1 from " + baseDir}) {
+		t.Errorf("copies = %v, want the commit's files", *f.copies)
+	}
+}

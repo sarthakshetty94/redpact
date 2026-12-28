@@ -679,3 +679,32 @@ func TestAppDeps(t *testing.T) {
 		})
 	}
 }
+
+// Settings kept out of Git can change how a commit is built.
+func TestStartReadsAnotherRepositorysSettingsKeptOutOfGit(t *testing.T) {
+	f := newFixture()
+	delete(f.files.m, "/apps/community/channel-api/abc123/.redpact/settings.json")
+	const local = "/src/channel-api/.redpact/settings.json"
+	builds := func() (out []string) {
+		for _, l := range f.shell.log {
+			if strings.HasPrefix(l, "build ") {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	for _, step := range []struct {
+		settings string
+		want     int
+	}{{apiSettings, 1}, {apiSettings, 1}, {strings.Replace(apiSettings, `"make"`, `"make all"`, 1), 2}} {
+		f.files.m[local] = step.settings
+		_, stop, err := f.svc.Start(context.Background(), ServiceRequest{Root: "/wt/web", Uses: []string{"api"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop()
+		if got := builds(); len(got) != step.want {
+			t.Fatalf("builds = %q, want %d", got, step.want)
+		}
+	}
+}

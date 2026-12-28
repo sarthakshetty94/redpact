@@ -86,7 +86,8 @@ part. Tell the user which parts you left out and why.
    `--accept-failed` when they agreed to keep failing tests. Apply writes
    only the checked proposal, including any resolved workspace image, and never replaces existing
    settings unless you pass `--replace` because the user asked.
-7. Tell the user to commit `.redpact/settings.json`. Then run
+7. Tell the user to commit `.redpact/settings.json`, unless they keep it out
+   of Git; then it belongs in the main worktree. Then run
    `redpact test --full`, tell them the verdict, and say that `redpact open`
    shows the run in the dashboard.
 
@@ -101,9 +102,9 @@ what the base branch app runs. The choice stays on this machine.
 2. Only when they name another: `redpact base <branch>`. It changes what every
    worktree of the repository is compared with. `redpact base --auto` leaves
    the choice to Redpact again.
-3. The app runs from the settings committed on the base branch, so it can
-   start only once `.redpact/settings.json` with `app` and `workspace` is
-   there. When you set up in another branch, tell the user what is missing and
+3. The app runs from the settings committed on the base branch, or from the
+   main worktree's when that commit has none, so it can start only once
+   `.redpact/settings.json` with `app` and `workspace` is there. When you set up in another branch, tell the user what is missing and
    stop here until it is merged.
 4. When the user agrees to start it: `redpact app start`, then `redpact app`
    until `state` is `running` or `failed`
@@ -376,7 +377,9 @@ Unknown keys are rejected, and `uses` may not form a cycle.
 
 ## Settings format
 
-`.redpact/settings.json` lives at the repository root and is committed.
+`.redpact/settings.json` lives at the repository root. It is committed, or
+kept out of Git in the main worktree, where every worktree and base branch
+commit without the file finds it.
 It is written through `redpact setup apply` (above).
 Unknown keys are rejected. `redpact schema settings` prints the file's JSON
 Schema, every key with its type and default, for this version.

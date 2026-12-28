@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"path/filepath"
 
-	"github.com/wo658/redpact/internal/config"
+	"github.com/wo658/redpact/internal/runner"
 )
 
 // ProjectFiles reads files.
@@ -63,8 +62,8 @@ func (s ProjectService) Connect(ctx context.Context, req Request) (Result, error
 	if err != nil {
 		return Result{}, &ProjectError{Code: ProjectNoWorktree, Err: err}
 	}
-	res := Result{Root: root, SettingsPath: filepath.Join(root, config.SettingsFile)}
-	_, err = s.Files.ReadFile(res.SettingsPath)
+	res := Result{Root: root}
+	_, res.SettingsPath, err = runner.ReadSettings(s.Files, root, func() (string, error) { return s.Worktree.Repo(ctx, root) })
 	switch {
 	case err == nil:
 		res.SettingsFound = true

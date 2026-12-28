@@ -23,12 +23,14 @@ func TestTestComparesOnlyLikeEnvironments(t *testing.T) {
 	)
 	ready := evidence.Verdict{State: evidence.StateReady, Reasons: []evidence.Reason{}}
 	unknown := evidence.Verdict{State: evidence.StateUnverified, Reasons: []evidence.Reason{evidence.ReasonNotCompared}}
-	basePath := "/home/state/base/" + evidence.RepoID("/repo")
+	basePath := "/home/state/base/" + evidence.RepoID("/main")
 	tests := []struct {
 		name     string
 		worktree string
 		// base is the base branch's settings file; empty means it has none.
-		base        string
+		base string
+		// local is the settings file in the main worktree, kept out of Git.
+		local       string
 		wantState   evidence.TestState
 		wantVerdict evidence.Verdict
 		wantImages  []string
@@ -49,6 +51,16 @@ func TestTestComparesOnlyLikeEnvironments(t *testing.T) {
 			name: "container, base settings without a workspace", worktree: inContainer, base: onHost,
 			wantState: evidence.TestStateNotCompared, wantVerdict: unknown, wantImages: []string{"worktree-image"},
 			wantWarning: "cannot compare failures with main: the tests ran in a container here, but main has no workspace",
+		},
+		{
+			name: "container, base settings kept out of Git", worktree: inContainer, local: baseInOwn,
+			wantState: evidence.TestStateBrokenOnBase, wantVerdict: ready, wantImages: []string{"worktree-image", "base-image"},
+			wantWarning: "unit fails on main too",
+		},
+		{
+			name: "container, the commit's settings before local ones", worktree: inContainer, base: baseInOwn, local: onHost,
+			wantState: evidence.TestStateBrokenOnBase, wantVerdict: ready, wantImages: []string{"worktree-image", "base-image"},
+			wantWarning: "unit fails on main too",
 		},
 		{
 			name: "container on both sides, each its own", worktree: inContainer, base: baseInOwn,
@@ -83,11 +95,14 @@ func TestTestComparesOnlyLikeEnvironments(t *testing.T) {
 			if tt.base != "" {
 				h.files.write(basePath+"/"+config.SettingsFile, []byte(tt.base))
 			}
+			if tt.local != "" {
+				h.files.write("/main/"+config.SettingsFile, []byte(tt.local))
+			}
 			h.worktree.states = []sourceState{{commit: "c1", tree: "t1"}, {commit: "c1", tree: "t1"}}
 			containers := &fakeContainers{session: &fakeSession{exit: 1}}
 			h.service.Runner.Containers = containers
 			h.service.Runner.Results = &fakeResults{cases: []evidence.Case{{Suite: "S", Name: "t", Status: evidence.CaseStatusFailed}}}
-			git := &fakeBaselineGit{base: "main", revs: map[string]string{"main^{commit}": "b1b1b1b1", "b1b1b1b1^{tree}": "bt"}}
+			git := &fakeBaselineGit{repo: "/main", base: "main", revs: map[string]string{"main^{commit}": "b1b1b1b1", "b1b1b1b1^{tree}": "bt"}}
 			h.service.Base = NewBaseline(git, h.service.Runner, "/home/state/base")
 
 			run, err := h.service.Test(context.Background(), RecordRequest{Dir: recordRoot})
@@ -145,7 +160,7 @@ func TestWorkspaceReportsUnreadableSettings(t *testing.T) {
 		err     error
 		wantErr bool
 	}{{fs.ErrNotExist, false}, {fs.ErrPermission, true}} {
-		ws, err := Tester{Files: brokenFiles{tt.err}}.Workspace(root)
+		ws, err := Tester{Files: brokenFiles{tt.err}}.Workspace(root, "/repo")
 		if ws != nil || (err != nil) != tt.wantErr {
 			t.Errorf("Workspace with %v = %+v, %v; want an error: %v", tt.err, ws, err, tt.wantErr)
 		}

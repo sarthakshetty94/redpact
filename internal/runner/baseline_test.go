@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"reflect"
@@ -140,6 +141,8 @@ func TestRunRemembersWhereTheWorktreeRan(t *testing.T) {
 }
 
 type fakeBaselineGit struct {
+	// repo is the main worktree; /repo when empty.
+	repo     string
 	base     string
 	revs     map[string]string
 	detached []string
@@ -152,10 +155,7 @@ type fakeBaselineGit struct {
 }
 
 func (g *fakeBaselineGit) Checkout(context.Context, string) (string, string, error) {
-	if g.branch != "" {
-		return "/repo", g.branch, nil
-	}
-	return "/repo", "feature", nil
+	return cmp.Or(g.repo, "/repo"), cmp.Or(g.branch, "feature"), nil
 }
 func (g *fakeBaselineGit) Conflicts(_ context.Context, dir, base, head string) ([]string, error) {
 	g.merges = append(g.merges, dir+" "+base+" "+head)
@@ -182,7 +182,7 @@ type fakeRunner struct {
 	ws *config.Workspace
 }
 
-func (r *fakeRunner) Workspace(string) (*config.Workspace, error) { return r.ws, nil }
+func (r *fakeRunner) Workspace(string, string) (*config.Workspace, error) { return r.ws, nil }
 
 func (r *fakeRunner) RunIn(_ context.Context, root string, defs []config.Def, _ *config.Workspace, _ []string, _ map[string]string, _ Observer) []TestRun {
 	r.roots = append(r.roots, root)
@@ -193,4 +193,22 @@ func (r *fakeRunner) RunIn(_ context.Context, root string, defs []config.Def, _ 
 		out = append(out, TestRun{Name: def.Name, Command: def.Command, Status: r.status[def.Name], Cases: cases, CasesRead: cases != nil})
 	}
 	return out
+}
+
+// Settings kept out of Git change without a commit, so a result from another
+// image must not answer for the one they name now.
+func TestRunForgetsResultsOfAnotherLocalWorkspace(t *testing.T) {
+	run := &fakeRunner{status: map[string]Status{"unit": Failed}, ws: &config.Workspace{Image: "node:22"}}
+	s := NewBaseline(&fakeBaselineGit{}, run, "/home/state/base")
+	ref := Ref{Repo: "/repo", Branch: "main", Commit: "c1"}
+	defs := []config.Def{{Name: "unit", Command: "go test"}}
+	for _, image := range []string{"node:22", "node:24", "node:24"} {
+		run.ws = &config.Workspace{Image: image}
+		if _, err := s.Run(context.Background(), ref, defs, true, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(run.names) != 2 {
+		t.Fatalf("ran unit %d times, want once per image", len(run.names))
+	}
 }

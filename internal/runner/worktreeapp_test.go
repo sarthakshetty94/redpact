@@ -672,3 +672,15 @@ func TestWorktreeAppsFollowCommits(t *testing.T) {
 	cancel()
 	<-done
 }
+
+func TestWorktreeAppReadsSettingsKeptOutOfGit(t *testing.T) {
+	apps, f, _, _ := newWorktreeApps(baseAppSettings)
+	f.files.m = map[string]string{"/src/app/.redpact/settings.json": baseAppSettings}
+	got, err := apps.Start(context.Background(), appWorktree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Declared || got.State != checkout.BaseAppStateRunning {
+		t.Fatalf("Start = %+v, want a running app", got)
+	}
+}

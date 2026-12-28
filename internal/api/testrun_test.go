@@ -270,6 +270,10 @@ func TestRunAnswerRoute(t *testing.T) {
 // noWorktree finds no worktree anywhere.
 type noWorktree struct{}
 
+func (noWorktree) Repo(context.Context, string) (string, error) {
+	return "", errors.New("not a git repository")
+}
+
 func (noWorktree) Root(context.Context, string) (string, error) {
 	return "", errors.New("not a git repository")
 }

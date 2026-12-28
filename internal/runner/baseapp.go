@@ -596,9 +596,10 @@ type appLaunch struct {
 	services func(ctx context.Context, req ServiceRequest) (Started, func(), error)
 }
 
-// readAppSettings reads the settings of the files in dir.
-func (s *BaseApps) readAppSettings(dir, at string) (config.Settings, error) {
-	data, err := s.Files.ReadFile(filepath.Join(dir, config.SettingsFile))
+// readAppSettings reads the settings of the files in dir, a worktree of the
+// repository repo returns.
+func (s *BaseApps) readAppSettings(dir, at string, repo func() (string, error)) (config.Settings, error) {
+	data, _, err := ReadSettings(s.Files, dir, repo)
 	if err != nil {
 		return config.Settings{}, fmt.Errorf("cannot read the settings%s: %w", at, err)
 	}
@@ -626,7 +627,7 @@ func (s *BaseApps) localsOf(ctx context.Context, repo string) (map[string]string
 // returns the app's host and port and what stops it. On error nothing it started
 // is left.
 func (s *BaseApps) launch(ctx context.Context, l appLaunch) (string, func(), error) {
-	settings, err := s.readAppSettings(l.dir, l.at)
+	settings, err := s.readAppSettings(l.dir, l.at, inRepo(l.source))
 	if err != nil {
 		return "", nil, err
 	}

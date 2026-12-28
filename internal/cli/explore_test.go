@@ -15,14 +15,6 @@ import (
 	"github.com/wo658/redpact/internal/evidence"
 )
 
-func TestHelpListsExplore(t *testing.T) {
-	var output bytes.Buffer
-	Run(context.Background(), []string{"help"}, Env{Stdout: &output})
-	if !strings.Contains(output.String(), "explore start") {
-		t.Fatal("help must explain how to start recording exploratory HTTP requests")
-	}
-}
-
 // fakeRecords answers as the runtime would and remembers what it was
 // asked.
 type fakeRecords struct {

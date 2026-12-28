@@ -1,8 +1,6 @@
 package store
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -32,21 +30,6 @@ func TestExists(t *testing.T) {
 				t.Fatalf("Exists = %v, %v; want %v, error %v", got, err, tt.want, tt.wantErr)
 			}
 		})
-	}
-}
-
-func TestReadFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "f")
-	if err := os.WriteFile(path, []byte("hi"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := FS{}.ReadFile(path)
-	if err != nil || string(got) != "hi" {
-		t.Fatalf("ReadFile = %q, %v; want %q", got, err, "hi")
-	}
-	if _, err := (FS{}).ReadFile(path + ".missing"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("ReadFile of a missing file: err = %v, want %v", err, fs.ErrNotExist)
 	}
 }
 

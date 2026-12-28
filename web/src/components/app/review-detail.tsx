@@ -317,18 +317,11 @@ export function ReviewDetail({
               failed={report.failed}
               session={session.data?.ok ? session.data : undefined}
               app={app.data?.app}
-              onApp={async (verb) => {
+              onPower={async (verb) => {
                 try {
-                  await write(path + "/app:" + verb, {});
+                  await write(path + (app.data?.app?.declared ? "/app:" : "/services:") + verb, {});
                 } finally {
-                  setRevision((n) => n + 1);
-                }
-              }}
-              onStartServices={async () => {
-                try {
-                  await write(path + "/services:start", {});
-                } finally {
-                  // A failed start may still have started some of them.
+                  // A failed one may still have changed some of them.
                   setRevision((n) => n + 1);
                 }
               }}

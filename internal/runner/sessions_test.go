@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/wo658/redpact/internal/config"
@@ -92,6 +93,25 @@ type fakeSessionEngine struct {
 	fakeEngine
 	started   []string
 	failStart map[string]bool
+	// stopped is guarded, since services are stopped together.
+	mu       sync.Mutex
+	stopped  []string
+	failStop map[string]bool
+}
+
+func (f *fakeSessionEngine) StopContainer(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopped = append(f.stopped, id)
+	if f.failStop[id] {
+		return errors.New("engine said no")
+	}
+	for i := range f.containers {
+		if f.containers[i].ID == id {
+			f.containers[i].State, f.containers[i].Ports = "exited", nil
+		}
+	}
+	return nil
 }
 
 func (f *fakeSessionEngine) StartContainer(_ context.Context, id string) error {
@@ -223,6 +243,69 @@ func TestSessionServicesStart(t *testing.T) {
 			}
 			if tt.root == "" && tt.wantErr == "" && f.containers.readyIn != 0 {
 				t.Error("the project's own readiness check did not run")
+			}
+		})
+	}
+}
+
+func TestSessionServicesStop(t *testing.T) {
+	const root = "/wt/ca"
+	checkout := evidence.CheckoutID(root)
+	kept := func(id, service, state string) docker.Container {
+		return docker.Container{ID: id, State: state, Ports: map[int]int{3306: 49152}, Labels: map[string]string{
+			docker.LabelHome: home, docker.LabelCheckout: checkout, docker.LabelKind: docker.KindService,
+			docker.LabelKeep: string(config.KeepSession), docker.LabelService: service,
+		}}
+	}
+	services := []docker.Container{kept("c0", "mysql", "running"), kept("c1", "redis", "running"), kept("c2", "web", "exited")}
+	tests := []struct {
+		name     string
+		held     bool
+		listErr  error
+		failStop map[string]bool
+		stopped  []string
+		wantCode SessionCode
+		wantErr  string
+	}{
+		{name: "stops what runs and keeps the containers", stopped: []string{"c0", "c1"}},
+		{name: "a run or the sweeper holds the session", held: true, wantCode: SessionBusy, wantErr: "in use"},
+		{name: "the engine cannot list", listErr: errors.New("no docker"), wantCode: SessionEngineFailed, wantErr: "no docker"},
+		{name: "one that cannot stop does not keep the others up", failStop: map[string]bool{"c0": true}, stopped: []string{"c0", "c1"}, wantCode: SessionNotStopped, wantErr: "mysql: engine said no"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &fakeSessionEngine{fakeEngine: fakeEngine{containers: slices.Clone(services), listErr: tt.listErr}, failStop: tt.failStop}
+			locked := false
+			s := SessionServices{Engine: e, Home: home, PortHost: "localhost", TryLock: func(string) (func(), bool, error) {
+				if tt.held {
+					return nil, false, nil
+				}
+				locked = true
+				return func() { locked = false }, true, nil
+			}}
+			got, err := s.Stop(context.Background(), root)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := (KeptServices{Running: map[string]map[int]string{}, Stopped: []string{"mysql", "redis", "web"}}); !reflect.DeepEqual(got, want) {
+					t.Errorf("Stop = %v, want %v", got, want)
+				}
+			} else {
+				var refused *SessionError
+				if !errors.As(err, &refused) || refused.Code != tt.wantCode || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Stop error = %v, want %s %q", err, tt.wantCode, tt.wantErr)
+				}
+			}
+			slices.Sort(e.stopped)
+			if !slices.Equal(e.stopped, tt.stopped) {
+				t.Errorf("stopped %v, want %v", e.stopped, tt.stopped)
+			}
+			if locked {
+				t.Error("the lock is still held")
+			}
+			if len(e.removed) != 0 {
+				t.Error("a session's container was removed")
 			}
 		})
 	}

@@ -212,7 +212,7 @@ func dockerEnv() docker.Host {
 	return docker.Host{Addr: os.Getenv("DOCKER_HOST")}
 }
 
-// sessionServices lists and starts the services worktrees' sessions keep.
+// sessionServices lists, starts and stops the services worktrees' sessions keep.
 func sessionServices(home string, services *runner.Services) runner.SessionServices {
 	host, _ := dockerEnv().Published()
 	return runner.SessionServices{

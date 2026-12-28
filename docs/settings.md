@@ -88,9 +88,11 @@ New setup chooses an image from the build files and saves it when you leave
 service containers stay up after a run so a reviewer can use them; they
 stop after `idle` (10 minutes by default, 5 at the shortest) and start again
 on the next run. Redpact looks for idle containers every 5 minutes.
-To use stopped services without a run, press **Start** under Services on the
-worktree's Overview: they start with their data, and the page shows their new
-addresses, since the host ports can change. Click an address to open it: a
+To use stopped services without a run, press **Start** on the worktree's
+Overview, and **Stop** when you are done: they keep their data, and the page
+shows their new addresses, since the host ports can change. In a repository
+with an app, the same buttons start and stop
+[the app with its services](#the-worktree-app). Click an address to open it: a
 web service in the browser, and a MySQL, PostgreSQL, Redis or MongoDB port in
 the client your computer has for it.
 `keep: "run"` removes them when each run ends. `redpact release` removes a
@@ -126,10 +128,13 @@ data with a `snapshot`. The redpact skill explains both.
 
 A repository with both `app` and `workspace` in its settings can also run
 its app from a worktree's own files, to try a change before it is merged.
-Press **Start** under **App** on the worktree's Overview. Redpact copies the
-files as they are, committed or not, into a container of the `workspace`
-image, builds and starts the app there and links to it. **Restart** takes the
-files as they are by then. The app shares the services the worktree's tests
+Press **Start** under **App & services** on the worktree's Overview. Redpact
+starts the services the app uses, copies the files as they are, committed or
+not, into a container of the `workspace` image, builds and starts the app
+there and links to it. **Restart** takes the files as they are by then and
+leaves the services running. **Stop** stops the app and all of the worktree's
+services, which keep their data; while a test run uses the services, only the
+app stops. The app shares the services the worktree's tests
 keep, with their data, so a full test run, which starts those services afresh,
 needs a **Restart** of the app after it. It stops an hour after it was started or the
 worktree last ran its tests, and goes with the worktree's other containers.

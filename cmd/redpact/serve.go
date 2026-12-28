@@ -250,6 +250,7 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 		apps.FollowLoop(runCtx, followBaseTicker.C)
 	}()
 
+	sessions := sessionServices(home, starter)
 	return api.Built{
 		Config: api.Config{
 			Explorations: st.Explorations,
@@ -274,14 +275,14 @@ func buildRuntime(ctx context.Context, s api.Started, p runtimeConfig, starter *
 			Updates:      updates,
 			Releaser:     cleanup,
 			BaseApps:     apps,
-			WorktreeApps: &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses()},
+			WorktreeApps: &runner.WorktreeApps{Apps: apps, Lock: st.LockSession, Uses: st.Uses(), StopServices: sessions.Stop},
 			Web:          web.FS(),
 			Docker:       findDocker,
 			Reveal:       proc.Reveal,
 			Settings:     st,
 			LocalValues:  locals(home),
 			Explorer:     runner.Explorer{Store: st, Git: git.CLI{}, Clock: systemClock{}},
-			Services:     sessionServices(home, starter),
+			Services:     sessions,
 			Worktrees:    testRunner("", nil),
 		},
 		Questions:  asks,

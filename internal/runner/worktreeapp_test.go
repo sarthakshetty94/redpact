@@ -2,10 +2,12 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/wo658/redpact/internal/checkout"
 	"github.com/wo658/redpact/internal/config"
@@ -29,7 +31,7 @@ func newWorktreeApps(settings string) (*WorktreeApps, baseFixture, *touched, *[]
 	return &WorktreeApps{Apps: f.apps, Uses: uses, Lock: func(id string) (func(), error) {
 		*locks = append(*locks, "lock "+id)
 		return func() { *locks = append(*locks, "unlock "+id) }, nil
-	}}, f, uses, locks
+	}, StopServices: func(context.Context, string) (KeptServices, error) { return KeptServices{}, nil }}, f, uses, locks
 }
 
 func TestWorktreeAppRunsTheWorktreesFiles(t *testing.T) {
@@ -72,8 +74,85 @@ func TestWorktreeAppRunsTheWorktreesFiles(t *testing.T) {
 	if got, err = apps.Stop(ctx, appWorktree); err != nil || got.State != checkout.BaseAppStateStopped || got.URL != "" {
 		t.Fatalf("Stop = %+v, %v", got, err)
 	}
-	if left := f.engine.running(); slices.Contains(left, "app2") || !slices.Contains(left, "db1") {
-		t.Errorf("containers = %v, want the services alone", left)
+	if left := f.engine.running(); slices.Contains(left, "app2") {
+		t.Errorf("containers = %v, want no app", left)
+	}
+}
+
+// Stopping the app stops the session's services too, but a run that uses
+// them keeps them: the app stops all the same and the caller learns why.
+func TestWorktreeAppStopsTheServices(t *testing.T) {
+	busy := &SessionError{Code: SessionBusy, Err: errors.New("in use")}
+	for _, tt := range []struct {
+		name string
+		err  error
+	}{{name: "with the app"}, {name: "not while a run uses them", err: busy}} {
+		t.Run(tt.name, func(t *testing.T) {
+			apps, f, _, _ := newWorktreeApps(baseAppSettings)
+			ctx := context.Background()
+			var stopped []string
+			apps.StopServices = func(_ context.Context, root string) (KeptServices, error) {
+				if slices.Contains(f.engine.running(), "app1") {
+					t.Error("the services stopped before the app")
+				}
+				stopped = append(stopped, root)
+				return KeptServices{}, tt.err
+			}
+			// A restart replaces the app alone.
+			for range 2 {
+				if _, err := apps.Start(ctx, appWorktree); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(stopped) != 0 {
+				t.Fatal("a restart stopped the services")
+			}
+			if _, err := apps.Stop(ctx, appWorktree); !errors.Is(err, tt.err) {
+				t.Fatalf("Stop error = %v, want %v", err, tt.err)
+			}
+			if !slices.Equal(stopped, []string{appWorktree}) {
+				t.Errorf("stopped the services of %v", stopped)
+			}
+			if got, err := apps.Get(ctx, appWorktree); err != nil || got.State != checkout.BaseAppStateStopped {
+				t.Errorf("Get = %+v, %v, want it stopped", got, err)
+			}
+		})
+	}
+}
+
+// A start under way holds the session while it brings services up, so a
+// stop lets it end first instead of finding the session busy.
+func TestWorktreeAppStopWaitsForACanceledStart(t *testing.T) {
+	apps, _, _, _ := newWorktreeApps(baseAppSettings)
+	ctx := context.Background()
+	entered, release := make(chan struct{}), make(chan struct{})
+	ended := make(chan struct{})
+	apps.Lock = func(string) (func(), error) {
+		close(entered)
+		<-release
+		return func() {}, nil
+	}
+	apps.Apps.Go = func(run func()) {
+		go func() {
+			run()
+			close(ended)
+		}()
+	}
+	apps.StopServices = func(context.Context, string) (KeptServices, error) {
+		select {
+		case <-ended:
+		default:
+			t.Error("the services stopped while the start held the session")
+		}
+		return KeptServices{}, nil
+	}
+	if _, err := apps.Start(ctx, appWorktree); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	time.AfterFunc(20*time.Millisecond, func() { close(release) })
+	if got, err := apps.Stop(ctx, appWorktree); err != nil || got.State != checkout.BaseAppStateStopped {
+		t.Fatalf("Stop = %+v, %v", got, err)
 	}
 }
 

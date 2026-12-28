@@ -7,7 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 echo "check: go vet"
 go vet ./...
 
-# Also reports files gofmt would change (see .golangci.yml).
+# Also reports files gofmt or goimports would change (see .golangci.yml).
 echo "check: golangci-lint"
 go tool -modfile=tools/go.mod golangci-lint run ./...
 

@@ -25,6 +25,10 @@
       "mode": "in-process",
       "command": "go tool -modfile=tools/go.mod golangci-lint run ./..."
     },
+    "goimports": {
+      "mode": "in-process",
+      "command": "go tool -modfile=tools/go.mod golangci-lint fmt --diff"
+    },
     "web": {
       "mode": "in-process",
       "dir": "web",
@@ -35,6 +39,7 @@
     "vet",
     "unit",
     "lint",
+    "goimports",
     "web"
   ],
   "app": {

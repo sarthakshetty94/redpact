@@ -128,7 +128,7 @@ it from tracked files.
 - Run the checks through Redpact, from inside the worktree you are changing,
   and follow the redpact skill. `.redpact/settings.json` declares them: `go vet`,
   golangci-lint (pinned in `tools/go.mod`, settings in `.golangci.yml`, which
-  also checks gofmt), `go test` and the web checks: Oxfmt, Oxlint, `tsc` and
+  also checks gofmt and goimports), `go test` and the web checks: Oxfmt, Oxlint, `tsc` and
   Vitest (`npm run check` in `web/`). Use `redpact test` while you work and
   `redpact test --full` before finishing a change:
 

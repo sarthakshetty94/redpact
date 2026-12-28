@@ -99,3 +99,15 @@ func TestSetupRefusesAReviewSession(t *testing.T) {
 		t.Fatalf("Ask error = %v, want %s", err, Invalid)
 	}
 }
+
+func TestSetupReadsSettingsKeptOutOfGit(t *testing.T) {
+	agents := &fakeAgents{}
+	s := newService(agents, &fakeRecords{})
+	s.deps.Files = fakeFiles{"/work/shop/.redpact/settings.json": `{"tests": {}}`}
+	if _, err := s.Setup(context.Background(), askCheckoutID, "", "q"); err != nil {
+		t.Fatal(err)
+	}
+	if p := agents.reqs[0].Prompt; !strings.Contains(p, "<settings>\n"+`{"tests": {}}`) {
+		t.Fatalf("prompt:\n%s", p)
+	}
+}

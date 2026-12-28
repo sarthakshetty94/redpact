@@ -42,6 +42,8 @@ import (
 // Worktree finds the worktree that contains a folder.
 type Worktree interface {
 	Root(ctx context.Context, dir string) (string, error)
+	// Repo returns the main worktree of the repository dir is in.
+	Repo(ctx context.Context, dir string) (string, error)
 }
 
 // Files reads and writes files.
@@ -198,9 +200,10 @@ func (s Service) Scan(ctx context.Context, dir string) (ScanResult, error) {
 	if err != nil {
 		return ScanResult{}, err
 	}
-	res := ScanResult{Root: root, SettingsPath: filepath.Join(root, config.SettingsFile)}
-	res.SettingsFound, err = exists(s.Files, res.SettingsPath)
-	if err != nil {
+	res := ScanResult{Root: root}
+	_, res.SettingsPath, err = runner.ReadSettings(s.Files, root, func() (string, error) { return s.Worktree.Repo(ctx, root) })
+	res.SettingsFound = err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return ScanResult{}, err
 	}
 	snap, err := s.Scanner.Scan(root)

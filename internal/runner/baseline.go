@@ -25,7 +25,7 @@ type BaselineGit interface {
 // it. ws is the container to run in, nil for the host. vars are set on top
 // of each command's environment.
 type Runner interface {
-	Workspace(root string) (*config.Workspace, error)
+	Workspace(root, repo string) (*config.Workspace, error)
 	RunIn(ctx context.Context, root string, defs []config.Def, ws *config.Workspace, env []string, vars map[string]string, obs Observer) []TestRun
 }
 
@@ -65,6 +65,9 @@ type key struct {
 	// contained keeps a result from answering a run in the other kind of
 	// place: the base commit may only be compared in its own.
 	contained bool
+	// local is the workspace the main worktree's settings name. Settings
+	// kept out of Git change without a commit.
+	local string
 }
 
 // NewBaseline returns a service that keeps its worktrees under dir.
@@ -132,12 +135,13 @@ func (s *Baseline) Run(ctx context.Context, ref Ref, defs []config.Def, containe
 	lock.Lock()
 	defer lock.Unlock()
 
+	local := s.local(ref)
 	out := make([]TestRun, len(defs))
 	var todo []config.Def
 	var at []int
 	s.mu.Lock()
 	for i, def := range defs {
-		if run, ok := s.done[keyOf(ref, def, contained)]; ok {
+		if run, ok := s.done[keyOf(ref, def, contained, local)]; ok {
 			out[i] = run
 			continue
 		}
@@ -165,15 +169,26 @@ func (s *Baseline) Run(ctx context.Context, ref Ref, defs []config.Def, containe
 		out[at[i]] = run
 		// A command that did not run to its end may do so next time.
 		if run.Status != RunnerFailed {
-			s.done[keyOf(ref, todo[i], contained)] = remembered(run)
+			s.done[keyOf(ref, todo[i], contained, local)] = remembered(run)
 		}
 	}
 	return out, nil
 }
 
+// local describes the workspace in the settings of ref's main worktree, empty
+// when there is none. Settings that cannot be read matter only to a run that
+// needs them, which reports them itself.
+func (s *Baseline) local(ref Ref) string {
+	ws, err := s.runner.Workspace(ref.Repo, ref.Repo)
+	if err != nil || ws == nil {
+		return ""
+	}
+	return fmt.Sprintf("%+v", *ws)
+}
+
 // workspace returns the workspace the settings at path, ref's commit, name.
 func (s *Baseline) workspace(path string, ref Ref, contained bool) (*config.Workspace, error) {
-	ws, err := s.runner.Workspace(path)
+	ws, err := s.runner.Workspace(path, ref.Repo)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the settings on %s: %w", ref.Branch, err)
 	}
@@ -186,8 +201,8 @@ func (s *Baseline) workspace(path string, ref Ref, contained bool) (*config.Work
 	return ws, nil
 }
 
-func keyOf(ref Ref, def config.Def, contained bool) key {
-	k := key{repo: ref.Repo, commit: ref.Commit, name: def.Name, dir: def.Dir, command: def.Command, contained: contained}
+func keyOf(ref Ref, def config.Def, contained bool, local string) key {
+	k := key{repo: ref.Repo, commit: ref.Commit, name: def.Name, dir: def.Dir, command: def.Command, contained: contained, local: local}
 	if def.Results != nil {
 		k.results = *def.Results
 	}

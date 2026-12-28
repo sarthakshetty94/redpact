@@ -18,6 +18,13 @@ at a saved copy if you want completion. Unknown keys are rejected, and
 the schema the installed binary prints is exactly what that version
 supports.
 
+You can also keep the file out of Git, for example with `.redpact/` in
+`.git/info/exclude`. A worktree or a base branch commit without the file uses
+the one in the repository's main worktree, the folder you cloned into, as it is
+now. A file in the worktree or the commit itself comes first. Settings kept
+this way are not versioned with the code: a change applies to every branch at
+once, and a verdict does not go stale when they change.
+
 ## A small example
 
 ```json

@@ -76,6 +76,8 @@ type fakeConnectorWorktree struct {
 	err  error
 }
 
+func (w fakeConnectorWorktree) Repo(context.Context, string) (string, error) { return w.root, w.err }
+
 func (w fakeConnectorWorktree) Root(context.Context, string) (string, error) { return w.root, w.err }
 
 type fakeConnectorFiles map[string][]byte

@@ -141,7 +141,7 @@ func newService(agents *fakeAgents, records *fakeRecords) *Asker {
 	return NewAsker(context.Background(), AskDeps{
 		Agents: agents,
 		Checkouts: fakeAskCheckouts{
-			askCheckoutID: {ID: askCheckoutID, Path: "/work/shop-refund", Branch: "feat/refund", Base: ptr("main"), LastFullRunID: ptr(runID),
+			askCheckoutID: {ID: askCheckoutID, Repo: "/work/shop", Path: "/work/shop-refund", Branch: "feat/refund", Base: ptr("main"), LastFullRunID: ptr(runID),
 				Verdict: &evidence.Verdict{State: evidence.StateBlocked, Reasons: []evidence.Reason{"new_failure"}}},
 			otherID: {ID: otherID, Path: "/work/shop-other", Branch: "feat/other"},
 			draftID: {ID: draftID, Path: "/work/shop-draft", Branch: "feat/draft"},

@@ -107,6 +107,10 @@ func newCatalog(existing map[string]string) Catalog {
 // folderWorktree treats every folder as its own worktree root, except one.
 type folderWorktree struct{ missing string }
 
+func (w folderWorktree) Repo(ctx context.Context, dir string) (string, error) {
+	return w.Root(ctx, dir)
+}
+
 func (w folderWorktree) Root(_ context.Context, dir string) (string, error) {
 	if dir == w.missing {
 		return "", errors.New("no such folder")

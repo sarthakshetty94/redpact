@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -8,6 +9,8 @@ import (
 )
 
 type fakeProjectWorktree struct{ root string }
+
+func (w fakeProjectWorktree) Repo(context.Context, string) (string, error) { return "/main", nil }
 
 func (w fakeProjectWorktree) Root(context.Context, string) (string, error) {
 	if w.root == "" {
@@ -40,9 +43,15 @@ func TestConnect(t *testing.T) {
 		name      string
 		files     fakeProjectFiles
 		wantFound bool
+		// wantPath is projectSettingsPath when empty.
+		wantPath string
 	}{
 		{name: "repository without settings", files: fakeProjectFiles{}},
 		{name: "repository with settings", files: fakeProjectFiles{projectSettingsPath: []byte("{}")}, wantFound: true},
+		{
+			name: "settings only in the main worktree", files: fakeProjectFiles{"/main/.redpact/settings.json": []byte("{}")},
+			wantFound: true, wantPath: "/main/.redpact/settings.json",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,7 +61,7 @@ func TestConnect(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Connect() error = %v", err)
 			}
-			if res.Root != "/repo" || res.SettingsPath != projectSettingsPath || res.SettingsFound != tt.wantFound {
+			if res.Root != "/repo" || res.SettingsPath != cmp.Or(tt.wantPath, projectSettingsPath) || res.SettingsFound != tt.wantFound {
 				t.Errorf("result = %+v", res)
 			}
 			if skillReq.Scope != ScopeRepo || skillReq.Target != TargetClaude || skillReq.Dir != "/repo" {

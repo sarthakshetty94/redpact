@@ -14,6 +14,8 @@ import (
 
 type fakeWorktree struct{ root string }
 
+func (w fakeWorktree) Repo(ctx context.Context, dir string) (string, error) { return w.Root(ctx, dir) }
+
 func (w fakeWorktree) Root(context.Context, string) (string, error) {
 	if w.root == "" {
 		return "", errors.New("not a git repository")

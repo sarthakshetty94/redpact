@@ -309,6 +309,8 @@ type fakeRecordWorktree struct {
 	states []sourceState
 }
 
+func (w *fakeRecordWorktree) Repo(context.Context, string) (string, error) { return "/repo", nil }
+
 func (w *fakeRecordWorktree) Root(context.Context, string) (string, error) { return recordRoot, nil }
 
 func (w *fakeRecordWorktree) Source(_ context.Context, dir string) (evidence.SourceState, error) {

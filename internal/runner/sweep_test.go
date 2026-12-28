@@ -377,6 +377,8 @@ type sweepRoot struct {
 	err error
 }
 
+func (r sweepRoot) Repo(context.Context, string) (string, error) { return r.dir, r.err }
+
 func (r sweepRoot) Root(context.Context, string) (string, error) { return r.dir, r.err }
 
 func TestRelease(t *testing.T) {

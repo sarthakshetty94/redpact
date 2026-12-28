@@ -696,7 +696,7 @@ func (s *Services) startApp(ctx context.Context, list config.ServiceList, r conf
 	if err != nil {
 		return running{}, err
 	}
-	built := false
+	mark := ""
 	if !r.Self {
 		// One run at a time, in any process, checks out and builds a
 		// commit's worktree.
@@ -705,14 +705,14 @@ func (s *Services) startApp(ctx context.Context, list config.ServiceList, r conf
 			return running{}, err
 		}
 		defer unlock()
-		built = s.ready(dir)
-		if !built {
+		mark = s.builtMark(dir)
+		if mark == "" {
 			if err := s.Git.Detached(ctx, list.Repos[svc.Repo], dir, filepath.Base(dir)); err != nil {
 				return running{}, err
 			}
 		}
 	}
-	data, err := s.Files.ReadFile(filepath.Join(dir, config.SettingsFile))
+	data, from, err := ReadSettings(s.Files, dir, inRepo(list.Repos[svc.Repo]))
 	if err != nil {
 		return running{}, fmt.Errorf("cannot read %s's settings: %w", svc.Repo, err)
 	}
@@ -724,6 +724,12 @@ func (s *Services) startApp(ctx context.Context, list config.ServiceList, r conf
 		return running{}, fmt.Errorf("%s's settings have no app; add how to build and start it under app", svc.Repo)
 	}
 	app := settings.App
+	want := filepath.Base(dir)
+	if from != filepath.Join(dir, config.SettingsFile) {
+		// Settings kept out of Git can change how one commit is built.
+		want += "\n" + app.Dir + "\n" + app.Build
+	}
+	built := !r.Self && mark == want
 	deps := map[string]string{}
 	for _, dep := range closure(list, svc.Name) {
 		for k, v := range byName[dep] {
@@ -744,7 +750,7 @@ func (s *Services) startApp(ctx context.Context, list config.ServiceList, r conf
 			}
 		}
 		if !r.Self {
-			if err := s.Files.WriteFile(dir+".built", []byte(filepath.Base(dir))); err != nil {
+			if err := s.Files.WriteFile(dir+".built", []byte(want)); err != nil {
 				return running{}, err
 			}
 		}
@@ -780,15 +786,19 @@ func (s *Services) startApp(ctx context.Context, list config.ServiceList, r conf
 	return run, nil
 }
 
-// ready reports whether a commit's worktree is there and was checked out,
-// and built if the app builds, by an earlier run.
-func (s *Services) ready(dir string) bool {
+// builtMark says what an earlier run built in a commit's worktree: the
+// commit, then the build when the commit does not decide it. It is empty when
+// the worktree is not there or was not finished.
+func (s *Services) builtMark(dir string) string {
 	mark, err := s.Files.ReadFile(dir + ".built")
-	if err != nil || string(mark) != filepath.Base(dir) {
-		return false
+	commit, _, _ := strings.Cut(string(mark), "\n")
+	if err != nil || commit != filepath.Base(dir) {
+		return ""
 	}
-	_, err = s.Files.ReadFile(filepath.Join(dir, ".git"))
-	return err == nil
+	if _, err := s.Files.ReadFile(filepath.Join(dir, ".git")); err != nil {
+		return ""
+	}
+	return string(mark)
 }
 
 // appEnv is an app's environment: the caller's allowed variables, what its

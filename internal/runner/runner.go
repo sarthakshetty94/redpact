@@ -29,6 +29,8 @@ import (
 // Worktree finds the worktree that contains a folder.
 type Worktree interface {
 	Root(ctx context.Context, dir string) (string, error)
+	// Repo returns the main worktree of the repository dir is in.
+	Repo(ctx context.Context, dir string) (string, error)
 }
 
 // Changes finds the commit where a worktree's branch left its base and the
@@ -496,11 +498,12 @@ func (s Tester) container(ctx context.Context, root string, ws *config.Workspace
 	return c
 }
 
-// Workspace returns the workspace the settings on disk at root name, nil when
-// they have none or there is no settings file. Settings that cannot be read
+// Workspace returns the workspace named by the settings at root, a worktree of
+// repo, as ReadSettings finds them; nil when they have none or there is no
+// settings file. Settings that cannot be read
 // are an error, since they do not say the tests run on the host.
-func (s Tester) Workspace(root string) (*config.Workspace, error) {
-	data, err := s.Files.ReadFile(filepath.Join(root, config.SettingsFile))
+func (s Tester) Workspace(root, repo string) (*config.Workspace, error) {
+	data, _, err := ReadSettings(s.Files, root, inRepo(repo))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

@@ -12,9 +12,11 @@ import (
 
 func TestSettings(t *testing.T) {
 	tests := []struct {
-		name         string
-		worktree     error
-		settings     string
+		name     string
+		worktree error
+		settings string
+		// local is the settings file in the main worktree.
+		local        string
 		wantCode     Code
 		wantRoot     string
 		wantTests    []string
@@ -26,6 +28,8 @@ func TestSettings(t *testing.T) {
 		{name: "no settings file", wantCode: NotSetup, wantRoot: root},
 		{name: "invalid settings", settings: `{"tests": {}}`, wantCode: SettingsInvalid, wantRoot: root},
 		{name: "valid settings", settings: unitSettings, wantRoot: root, wantTests: []string{"unit"}},
+		{name: "settings only in the main worktree", local: unitSettings, wantRoot: root, wantTests: []string{"unit"}},
+		{name: "a worktree's own settings come first", settings: unitSettings, local: `{`, wantRoot: root, wantTests: []string{"unit"}},
 		{
 			name:         "settings with warnings",
 			settings:     `{"tests": {"b": {"command": "x"}, "a": {"mode": "in-process", "command": "y"}}}`,
@@ -40,7 +44,10 @@ func TestSettings(t *testing.T) {
 			if tt.settings != "" {
 				files[root+"/"+config.SettingsFile] = []byte(tt.settings)
 			}
-			s := Tester{Worktree: fakeWorktree{root: root, err: tt.worktree}, Files: files}
+			if tt.local != "" {
+				files["/main/"+config.SettingsFile] = []byte(tt.local)
+			}
+			s := Tester{Worktree: fakeWorktree{root: root, repo: "/main", err: tt.worktree}, Files: files}
 			got, err := s.Settings(context.Background(), root+"/sub")
 			var rerr *Error
 			switch {

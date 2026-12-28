@@ -2,6 +2,7 @@ package runner
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -251,6 +252,12 @@ func (e *envExecutor) Run(_ context.Context, dir, _ string, env []string, _ io.W
 type fakeWorktree struct {
 	root string
 	err  error
+	// repo is the main worktree; root when empty.
+	repo string
+}
+
+func (w fakeWorktree) Repo(context.Context, string) (string, error) {
+	return cmp.Or(w.repo, w.root), w.err
 }
 
 func (w fakeWorktree) Root(context.Context, string) (string, error) { return w.root, w.err }

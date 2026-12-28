@@ -32,6 +32,37 @@ func (l Loaded) TestNames() []string {
 	return names
 }
 
+// ReadSettings returns the settings file of the worktree at root and its
+// path. People may keep the file out of Git, and then neither a new worktree
+// nor a commit checked out has it: a worktree without one uses that of the
+// main worktree, which repo returns. The error matches fs.ErrNotExist when
+// neither has one.
+func ReadSettings(files Files, root string, repo func() (string, error)) (data []byte, path string, err error) {
+	path = filepath.Join(root, config.SettingsFile)
+	data, err = files.ReadFile(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return data, path, err
+	}
+	main, repoErr := repo()
+	if repoErr != nil {
+		return nil, path, errors.Join(err, repoErr)
+	}
+	if main == "" {
+		return nil, path, err
+	}
+	local := filepath.Join(main, config.SettingsFile)
+	found, localErr := files.ReadFile(local)
+	if errors.Is(localErr, fs.ErrNotExist) {
+		return nil, path, err
+	}
+	return found, local, localErr
+}
+
+// inRepo names a main worktree already known.
+func inRepo(repo string) func() (string, error) {
+	return func() (string, error) { return repo, nil }
+}
+
 // Settings reads and validates the settings of the worktree that contains
 // dir without running anything. Errors are *Error with code GitMissing,
 // NoWorktree, NotSetup or SettingsInvalid; Root is set whenever the worktree
@@ -42,7 +73,7 @@ func (s Tester) Settings(ctx context.Context, dir string) (Loaded, error) {
 		return Loaded{}, &Error{Code: rootCode(err), Err: err}
 	}
 	out := Loaded{Root: root}
-	data, err := s.Files.ReadFile(filepath.Join(root, config.SettingsFile))
+	data, _, err := ReadSettings(s.Files, root, func() (string, error) { return s.Worktree.Repo(ctx, root) })
 	if errors.Is(err, fs.ErrNotExist) {
 		return out, &Error{Code: NotSetup, Err: fmt.Errorf("%s not found in %s", config.SettingsFile, root)}
 	}

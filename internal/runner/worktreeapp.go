@@ -81,10 +81,15 @@ type appTry struct {
 	again bool
 }
 
+// settings reads the settings of the worktree at root.
+func (s *WorktreeApps) settings(ctx context.Context, root string) (config.Settings, error) {
+	return s.Apps.readAppSettings(root, "", func() (string, error) { return s.Apps.repoOf(ctx, root) })
+}
+
 // Get returns the app of the worktree at root.
 func (s *WorktreeApps) Get(ctx context.Context, root string) (checkout.WorktreeApp, error) {
 	out := checkout.WorktreeApp{State: checkout.BaseAppStateStopped}
-	settings, err := s.Apps.readAppSettings(root, "")
+	settings, err := s.settings(ctx, root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return out, nil
 	}
@@ -482,7 +487,7 @@ func (s *WorktreeApps) committed(ctx context.Context, id string) {
 	if err != nil || root == "" || built.Tree == "" {
 		return
 	}
-	settings, err := s.Apps.readAppSettings(root, "")
+	settings, err := s.settings(ctx, root)
 	if err != nil || settings.App == nil || settings.Workspace == nil || !settings.App.RebuildOnCommit {
 		return
 	}

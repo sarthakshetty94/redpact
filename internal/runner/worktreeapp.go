@@ -198,8 +198,9 @@ func (s *WorktreeApps) start(ctx context.Context, id, root, repo string) {
 	}
 }
 
-// Stop stops the app of the worktree at root and the session's services,
-// unless a run uses those.
+// Stop stops the app of the worktree at root and then the session's
+// services, which keep their data. Services a run uses stay up: the app is
+// stopped all the same and a SessionError says so.
 func (s *WorktreeApps) Stop(ctx context.Context, root string) (checkout.WorktreeApp, error) {
 	id := evidence.CheckoutID(root)
 	s.mu.Lock()
@@ -248,7 +249,8 @@ func (s *WorktreeApps) takeDown(ctx context.Context, id, root string) error {
 	for _, stop := range started {
 		stop()
 	}
-	return s.Services.Stop(ctx, root)
+	_, err := s.Services.Stop(ctx, root)
+	return err
 }
 
 // lockSession waits for the session's lock until ctx ends. The lock itself
@@ -368,7 +370,8 @@ func (s *WorktreeApps) run(ctx context.Context, try *appTry, id, root, repo stri
 	}
 	if err != nil && ctx.Err() == nil {
 		// Its services do not stay up without it.
-		if err := s.takeDown(ctx, id, root); err != nil {
+		var refused *SessionError
+		if err := s.takeDown(ctx, id, root); err != nil && (!errors.As(err, &refused) || refused.Code != SessionBusy) {
 			s.Apps.logf("services of the app of %s: %v", root, err)
 		}
 	}

@@ -105,6 +105,10 @@ export function ReviewDetail({
     (retry || merging || mode === "review") && delivery?.how ? delivery.how : options.data?.how === "pr" && pr?.available ? "pr" : "merge";
   const prUrl = delivery?.state === "pr_open" || (!delivery?.state && view?.state === "pr_open") ? delivery?.url : undefined;
   const waiting = checkout.loading || report.loading || latest.loading || past.loading;
+  // Only a first read blocks a merge. Coming back to the window reads again, and
+  // disabling Merge then would swallow the click that brought the person back.
+  // The request names the version on screen, so the runtime refuses an old one.
+  const unread = [checkout, report, latest, past].some((r) => r.loading && !r.data);
   const failed = report.failed || checkout.failed || latest.failed;
   // Without any answer there is no status; one from before a restart still holds.
   const unknown = [report, checkout, latest].some((r) => r.failed && !r.data);
@@ -155,7 +159,7 @@ export function ReviewDetail({
       : settled || merging || (!view && report.loading)
         ? ""
         : mergeBlocker(view, base, tree.branch, running);
-  const ready = !reason && !waiting && !settled && !merging && (!view?.summary || view.state === "review" || retry);
+  const ready = !reason && !unread && !settled && !merging && (!view?.summary || view.state === "review" || retry);
   const statusLabel = unknown
     ? "Unavailable"
     : status ||
@@ -313,21 +317,14 @@ export function ReviewDetail({
               failed={report.failed}
               session={session.data?.ok ? session.data : undefined}
               app={app.data?.app}
-              onApp={async (verb) => {
-                try {
-                  await write(path + "/app:" + verb, {});
-                } finally {
-                  setRevision((n) => n + 1);
-                }
-              }}
-              // Until the app is read, its services may be ones it starts.
-              onStartServices={
+              // Until the app is read, the services may be ones it starts.
+              onPower={
                 app.data || app.failed
-                  ? async () => {
+                  ? async (verb) => {
                       try {
-                        await write(path + "/services:start", {});
+                        await write(path + (app.data?.app?.declared ? "/app:" : "/services:") + verb, {});
                       } finally {
-                        // A failed start may still have started some of them.
+                        // A failed one may still have changed some of them.
                         setRevision((n) => n + 1);
                       }
                     }

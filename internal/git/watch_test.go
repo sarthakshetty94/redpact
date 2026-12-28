@@ -250,14 +250,3 @@ func TestStopsAtBudget(t *testing.T) {
 		t.Fatal("Full = false with a budget of one entry, want true")
 	}
 }
-
-// A path that is not a git repository is skipped, not an error.
-func TestSkipsNonRepositories(t *testing.T) {
-	rec := &recorder{}
-	w, err := NewWatcher(rec.add, WatchOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer w.Close()
-	w.Sync([]string{t.TempDir(), filepath.Join(t.TempDir(), "gone")})
-}

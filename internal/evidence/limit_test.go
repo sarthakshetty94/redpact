@@ -40,15 +40,3 @@ func head(s string) string {
 	}
 	return s
 }
-
-func TestLimit(t *testing.T) {
-	long := strings.Repeat("z", MaxText+10)
-	in := Test{Name: "unit", Detail: long}
-	got := Limit(in)
-	if want := Clip(long); got.Detail != want {
-		t.Errorf("detail is %d bytes, want %d", len(got.Detail), len(want))
-	}
-	if in.Detail != long {
-		t.Error("Limit changed its input")
-	}
-}

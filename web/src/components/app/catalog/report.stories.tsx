@@ -18,11 +18,11 @@ type AppState = WorktreeApp["state"];
 type Scenario = "requested" | "markdown" | "ready" | "blocked" | "stale" | "html" | "empty" | "loading" | "error";
 
 // "stopped" starts them after a moment, "starting" never ends and
-// "failed" always fails, once Start is pressed.
-function useServices(services: Services) {
-  const [started, setStarted] = useState(services === "running");
-  const session = useMemo(() => (started ? { services: running } : { stoppedServices: Object.keys(running) }), [started]);
-  async function start() {
+// "failed" always fails, once Start is pressed. Stop turns all off again.
+function usePower(services: Services) {
+  const [on, setOn] = useState(services === "running");
+  const session = useMemo(() => (on ? { services: running } : { stoppedServices: Object.keys(running) }), [on]);
+  async function power(verb: "start" | "stop") {
     if (services === "starting") {
       await new Promise(() => {});
     }
@@ -30,9 +30,9 @@ function useServices(services: Services) {
     if (services === "failed") {
       throw new Error("not ready");
     }
-    setStarted(true);
+    setOn(verb === "start");
   }
-  return { session, start };
+  return { session, power };
 }
 
 const appServices = { mysql: running.mysql, redis: running.redis };
@@ -48,24 +48,28 @@ function useApp(initial?: AppState | "changed") {
     () => (state === "running" || state === "starting" ? { services: appServices } : { stoppedServices: Object.keys(appServices) }),
     [state],
   );
-  if (!state) {
+  const app = useMemo<WorktreeApp | undefined>(
+    () =>
+      state && {
+        declared: true,
+        state,
+        url: state === "running" ? "http://127.0.0.1:55110" : undefined,
+        detail: state === "failed" ? failure : undefined,
+        sourceChanged: shown === "changed",
+      },
+    [state, shown],
+  );
+  if (!app) {
     return undefined;
   }
-  const app: WorktreeApp = {
-    declared: true,
-    state,
-    url: state === "running" ? "http://127.0.0.1:55110" : undefined,
-    detail: state === "failed" ? failure : undefined,
-    sourceChanged: shown === "changed",
-  };
-  async function onApp(verb: "start" | "stop") {
+  async function onPower(verb: "start" | "stop") {
     if (verb === "start") {
       setState("starting");
     }
     await new Promise((resolve) => setTimeout(resolve, 1200));
     setState(verb === "start" ? "running" : "stopped");
   }
-  return { app, onApp, session };
+  return { app, onPower, session };
 }
 
 function ReportPreview({
@@ -77,7 +81,7 @@ function ReportPreview({
   services?: Services;
   app?: AppState | "changed";
 }) {
-  const { session, start } = useServices(services);
+  const { session, power } = usePower(services);
   const withApp = useApp(app);
   const request = state === "requested" ? "Cover the missing branch." : "";
   const [target, setTarget] = useState<{ name: "Diff" | "Tests"; file?: string }>();
@@ -135,7 +139,7 @@ function ReportPreview({
           loading={state === "loading"}
           failed={state === "error"}
           session={session}
-          onStartServices={start}
+          onPower={power}
           {...withApp}
         />
       </div>

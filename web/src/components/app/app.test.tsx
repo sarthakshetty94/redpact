@@ -181,6 +181,49 @@ it("requests the reviewed version and target only on an explicit merge", async (
   expect(screen.getByRole("button", { name: "Unmerged", pressed: true })).toBeDefined();
   expect(message.closest("[data-sonner-toast]")).not.toBeNull();
 });
+
+// holdReads serves the sample, but reads of the held paths never answer while
+// holding is set, as on a slow runtime.
+function holdReads(held: RegExp, holding: boolean) {
+  const sample = Dashboard.args.read!;
+  const state = { holding, waiting: 0 };
+  async function read(path: string, signal: AbortSignal) {
+    if (state.holding && held.test(path)) {
+      state.waiting++;
+      return new Promise(() => {});
+    }
+    return sample(path, signal);
+  }
+  return { read, state };
+}
+
+// Coming back to the window reads the worktree again just before the click
+// that brought the person back lands.
+it("merges on the first click while the worktree is read again", async () => {
+  const write = vi.fn(async () => ({ state: "queued", how: "merge" }));
+  const { read, state } = holdReads(/^(checkouts\/vacancy|reports\/vacancy|runs\/[^/]+)$/, false);
+  render(<Dashboard read={read} write={write} />);
+  fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
+  await screen.findByText(/Work report · v2/);
+  await findEnabledButton("Merge");
+  state.holding = true;
+  fireEvent.focus(window);
+  await waitFor(() => expect(state.waiting).toBeGreaterThanOrEqual(3));
+  const merge = screen.getByRole("button", { name: "Merge" });
+  expect(merge.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(merge);
+  expect(write).toHaveBeenCalledWith("checkouts/vacancy:deliver", { version: 2, how: "merge", into: "main" });
+});
+
+it("keeps merge disabled until the runs are read for the first time", async () => {
+  const { read, state } = holdReads(/^runs\/[^/]+$/, true);
+  render(<Dashboard read={read} />);
+  fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
+  await screen.findByText(/Work report · v2/);
+  await waitFor(() => expect(state.waiting).toBeGreaterThan(0));
+  expect(screen.getByRole("button", { name: "Merge" }).hasAttribute("disabled")).toBe(true);
+});
+
 const origin = "git@github.com:acme/waitlist.git";
 function withOptions(options: object, extra: Record<string, unknown> = {}) {
   const read = Dashboard.args.read!;
@@ -339,7 +382,7 @@ it("organizes review facts and configured tests for quick scanning", async () =>
   render(<Dashboard />);
   fireEvent.click(await screen.findByRole("button", { name: "feat/vacancy-alerts" }));
   expect(await screen.findByText("Base branch")).toBeDefined();
-  expect(screen.getByText("5 files")).toBeDefined();
+  expect(screen.getByText("7 files")).toBeDefined();
   // A worktree with no run yet lists the configured tests.
   fireEvent.click(screen.getByRole("button", { name: "docs/local-setup" }));
   fireEvent.click(await screen.findByRole("button", { name: /View tests/ }));
@@ -353,7 +396,7 @@ it("opens a filtered review and goes from the report to an inline diff", async (
   fireEvent.change(queue.getByRole("searchbox"), { target: { value: "vacancy" } });
   expect(queue.queryByText("fix/duplicate-signup")).toBeNull();
   fireEvent.click(queue.getByText("feat/vacancy-alerts"));
-  expect(await screen.findByRole("heading", { name: "Notify waiting families when a seat opens" })).toBeDefined();
+  expect(await screen.findByRole("heading", { name: "feat/vacancy-alerts" })).toBeDefined();
   expect(screen.getByRole("list", { name: "Commit history" })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "View changes" }));
   expect(await screen.findByText("src/main/kotlin/waitlist/VacancyAlerts.kt")).toBeDefined();
@@ -422,8 +465,8 @@ it("filters changed files and opens the selected diff after clearing the filter"
   render(<Dashboard />);
   fireEvent.mouseDown(await screen.findByRole("tab", { name: "Diff" }));
   const filter = await screen.findByRole("searchbox", { name: "Filter files" });
-  expect(screen.getAllByText("+63")).toHaveLength(1);
-  expect(screen.getByRole("tabpanel").textContent).toContain("+63−1");
+  expect(screen.getAllByText("+50")).toHaveLength(1);
+  expect(screen.getByRole("tabpanel").textContent).toContain("+50−6");
   fireEvent.change(filter, { target: { value: "AlertsTest" } });
   expect(screen.queryByText("src/main/kotlin/waitlist/VacancyAlerts.kt")).toBeNull();
   expect(screen.getByRole("button", { name: "Show src/test/kotlin/waitlist/VacancyAlertsTest.kt" })).toBeDefined();

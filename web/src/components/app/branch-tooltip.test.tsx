@@ -62,9 +62,7 @@ it.each([
   },
   {
     place: "review overview",
-    view: (
-      <ReviewOverview tree={tree} title="" base="main" tests={0} open={vi.fn()} loading={false} view={null} onStartServices={vi.fn()} />
-    ),
+    view: <ReviewOverview tree={tree} title="" base="main" tests={0} open={vi.fn()} loading={false} view={null} onPower={vi.fn()} />,
   },
 ])("shows the full branch name inside the page in the $place", ({ view }) => {
   render(view);

@@ -30,7 +30,9 @@ func (h *handler) worktreeApp(call func(WorktreeApps, context.Context, string) (
 		// A start goes on in the runtime whether or not the client waits.
 		app, err := call(h.WorktreeApps, context.WithoutCancel(r.Context()), c.Path)
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, WorktreeAppOutput{Error: &Problem{Code: "internal", Message: err.Error()}})
+			// A stop refuses as the session does when a run uses the services.
+			status, problem := sessionRefused(err)
+			writeJSON(w, status, WorktreeAppOutput{Error: problem})
 			return
 		}
 		writeJSON(w, http.StatusOK, WorktreeAppOutput{OK: true, App: &app})

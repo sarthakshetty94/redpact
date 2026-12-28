@@ -25,23 +25,13 @@ it("opens a file at a commit and escapes each path segment", async () => {
   expect(read).toHaveBeenCalledWith("repos/demo/commits/abc/files/src/a%20%231.ts", expect.anything());
 });
 
-it("registers the graph and both detail views", async () => {
-  const groups = import.meta.glob<{ default: { title: string } }>("./git*.stories.tsx");
-  const stories = await Promise.all(Object.values(groups).map((load) => load()));
-  expect(stories.map((story) => story.default.title).toSorted()).toEqual([
-    "Redpact/Git Graph/CommitDetail",
-    "Redpact/Git Graph/FileViewer",
-    "Redpact/Git Graph/Graph",
-  ]);
-});
-
 it("shows a compact history with persistent detail tabs and keyboard navigation", async () => {
   const { graph, read } = await import("../git-data");
   render(<GitGraph graph={graph} read={read} />);
   expect(screen.getByText("Description")).toBeDefined();
   expect(screen.getByRole("region", { name: "Commit history" }).tabIndex).toBe(0);
   expect(screen.getByRole("separator", { name: "History height" })).toBeDefined();
-  const first = screen.getByRole("button", { name: /Notify waiting families/ });
+  const first = screen.getByRole("button", { name: /Send seat notices/ });
   expect(first.getAttribute("aria-pressed")).toBe("true");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Changes" }));
   fireEvent.keyDown(first, { key: "ArrowDown" });

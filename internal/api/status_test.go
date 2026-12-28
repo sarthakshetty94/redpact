@@ -18,6 +18,7 @@ import (
 type fakeSessionServices struct {
 	got      []string
 	started  []string
+	stopped  []string
 	services runner.KeptServices
 	err      error
 }
@@ -32,7 +33,12 @@ func (f *fakeSessionServices) Start(_ context.Context, root string) (runner.Kept
 	return f.services, f.err
 }
 
-func TestStartServices(t *testing.T) {
+func (f *fakeSessionServices) Stop(_ context.Context, root string) (runner.KeptServices, error) {
+	f.stopped = append(f.stopped, root)
+	return f.services, f.err
+}
+
+func TestStartAndStopServices(t *testing.T) {
 	refused := func(code runner.SessionCode) error { return &runner.SessionError{Code: code, Err: errors.New("why")} }
 	tests := []struct {
 		name       string
@@ -48,20 +54,23 @@ func TestStartServices(t *testing.T) {
 		{name: "a run holds the session", services: fakeSessionServices{err: refused(runner.SessionBusy)}, wantStatus: http.StatusConflict, want: `{"error":{"code":"busy","message":"why"}}`},
 		{name: "docker is not running", services: fakeSessionServices{err: refused(runner.SessionEngineFailed)}, wantStatus: http.StatusServiceUnavailable, want: `{"error":{"code":"docker_unavailable","message":"why"}}`},
 		{name: "a service does not get ready", services: fakeSessionServices{err: refused(runner.SessionNotReady)}, wantStatus: http.StatusInternalServerError, want: `{"error":{"code":"not_ready","message":"why"}}`},
+		{name: "a service does not stop", services: fakeSessionServices{err: refused(runner.SessionNotStopped)}, wantStatus: http.StatusInternalServerError, want: `{"error":{"code":"not_stopped","message":"why"}}`},
 		{name: "anything else", services: fakeSessionServices{err: errors.New("why")}, wantStatus: http.StatusInternalServerError, want: `{"error":{"code":"internal","message":"why"}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newServer(t, nil)
 			*s.services = tt.services
-			resp := s.do(t, http.MethodPost, "/api/v1/checkouts/aaaaaaaaaaaa/services:start", "", nil)
-			body := readBody(t, resp)
-			if resp.StatusCode != tt.wantStatus {
-				t.Fatalf("status %d, want %d: %s", resp.StatusCode, tt.wantStatus, body)
+			for _, verb := range []string{"start", "stop"} {
+				resp := s.do(t, http.MethodPost, "/api/v1/checkouts/aaaaaaaaaaaa/services:"+verb, "", nil)
+				body := readBody(t, resp)
+				if resp.StatusCode != tt.wantStatus {
+					t.Fatalf("%s: status %d, want %d: %s", verb, resp.StatusCode, tt.wantStatus, body)
+				}
+				sameJSON(t, json.RawMessage(body), tt.want)
 			}
-			sameJSON(t, json.RawMessage(body), tt.want)
-			if !slices.Equal(s.services.started, []string{"/wt/a"}) {
-				t.Fatalf("started for %v, want the checkout's path", s.services.started)
+			if at := []string{"/wt/a"}; !slices.Equal(s.services.started, at) || !slices.Equal(s.services.stopped, at) {
+				t.Fatalf("started for %v, stopped for %v, want the checkout's path", s.services.started, s.services.stopped)
 			}
 		})
 	}

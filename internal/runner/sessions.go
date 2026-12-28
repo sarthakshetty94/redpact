@@ -51,19 +51,22 @@ type KeptServices struct {
 	Stopped []string
 }
 
-// SessionCode names why a session's services could not be started.
+// SessionCode names why a session's services could not be started or stopped.
 type SessionCode string
 
-// Codes a start answers with.
+// Codes a start or a stop answers with.
 const (
 	SessionBusy         SessionCode = "busy"
 	SessionEngineFailed SessionCode = "docker_unavailable"
 	// SessionNotReady means a service did not start or get ready; the
 	// others were started all the same.
 	SessionNotReady SessionCode = "not_ready"
+	// SessionNotStopped means a service did not stop; the others did.
+	SessionNotStopped SessionCode = "not_stopped"
 )
 
-// SessionError is a start that could not be done, or not for every service.
+// SessionError is a start or a stop that could not be done, or not for
+// every service.
 type SessionError struct {
 	Code SessionCode
 	Err  error
@@ -73,9 +76,9 @@ func (e *SessionError) Error() string { return e.Err.Error() }
 
 func (e *SessionError) Unwrap() error { return e.Err }
 
-// startLimit bounds a whole start or stop, so an engine that hangs does not hold
-// the session lock for good.
-const startLimit = 3 * time.Minute
+// sessionLimit bounds a whole start or stop, so an engine that hangs does
+// not hold the session lock for good.
+const sessionLimit = 3 * time.Minute
 
 // List reads the services of the worktree at root.
 func (s SessionServices) List(ctx context.Context, root string) (KeptServices, error) {
@@ -120,6 +123,60 @@ func (s SessionServices) session(items []docker.Container) KeptServices {
 	return out
 }
 
+// Stop stops the running services of the worktree at root and keeps their
+// data. It refuses while a run or the sweeper holds the session and while a
+// run is queued: they go with the session's idle time instead. A service
+// that fails does not keep the others up.
+func (s SessionServices) Stop(ctx context.Context, root string) (KeptServices, error) {
+	checkout := evidence.CheckoutID(root)
+	unlock, locked, err := s.TryLock(checkout)
+	if err != nil {
+		return KeptServices{}, err
+	}
+	if !locked {
+		return KeptServices{}, &SessionError{Code: SessionBusy, Err: errors.New("the worktree's services are in use")}
+	}
+	defer unlock()
+	// Read under the lock: a run recorded later waits for the lock and then
+	// starts what it needs again.
+	held, err := activeRuns(s.Runs)
+	if err != nil {
+		return KeptServices{}, fmt.Errorf("list runs: %w", err)
+	}
+	if held.holds(checkout, root) {
+		return KeptServices{}, &SessionError{Code: SessionBusy, Err: errors.New("a run needs the worktree's services")}
+	}
+	ctx, cancel := context.WithTimeout(ctx, sessionLimit)
+	defer cancel()
+	items, err := s.containers(ctx, root)
+	if err != nil {
+		return KeptServices{}, &SessionError{Code: SessionEngineFailed, Err: err}
+	}
+	// Docker waits seconds for one that ignores the signal, so they stop
+	// together.
+	errs := make([]error, len(items))
+	var wg sync.WaitGroup
+	for i, c := range items {
+		if c.Stopped() {
+			continue
+		}
+		wg.Go(func() {
+			if err := s.Engine.StopContainer(ctx, c.ID); err != nil {
+				errs[i] = fmt.Errorf("%s: %w", c.Labels[docker.LabelService], err)
+			}
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return KeptServices{}, &SessionError{Code: SessionNotStopped, Err: err}
+	}
+	items, err = s.containers(ctx, root)
+	if err != nil {
+		return KeptServices{}, &SessionError{Code: SessionEngineFailed, Err: err}
+	}
+	return s.session(items), nil
+}
+
 // Start starts the stopped services of the worktree at root with their
 // data and waits until they are ready. It refuses while a run or the
 // sweeper holds the session. A service that fails is left for the next run
@@ -134,7 +191,7 @@ func (s SessionServices) Start(ctx context.Context, root string) (KeptServices, 
 		return KeptServices{}, &SessionError{Code: SessionBusy, Err: errors.New("the worktree's services are in use")}
 	}
 	defer unlock()
-	ctx, cancel := context.WithTimeout(ctx, startLimit)
+	ctx, cancel := context.WithTimeout(ctx, sessionLimit)
 	defer cancel()
 	items, err := s.containers(ctx, root)
 	if err != nil {
@@ -187,47 +244,4 @@ func (s SessionServices) Start(ctx context.Context, root string) (KeptServices, 
 		return KeptServices{}, &SessionError{Code: SessionNotReady, Err: err}
 	}
 	return s.session(items), nil
-}
-
-// Stop stops the running services of the worktree at root; their data stays
-// for the next start. While a run or the sweeper uses the session it does
-// nothing and is no error: they go with the session's idle time instead.
-func (s SessionServices) Stop(ctx context.Context, root string) error {
-	checkout := evidence.CheckoutID(root)
-	unlock, locked, err := s.TryLock(checkout)
-	if err != nil || !locked {
-		return err
-	}
-	defer unlock()
-	// Read under the lock: a run recorded later waits for the lock and then
-	// starts what it needs again.
-	held, err := activeRuns(s.Runs)
-	if err != nil {
-		return fmt.Errorf("list runs: %w", err)
-	}
-	if held.holds(checkout, root) {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, startLimit)
-	defer cancel()
-	items, err := s.containers(ctx, root)
-	if err != nil {
-		return err
-	}
-	// Docker waits seconds for one that ignores the signal, so they stop
-	// together.
-	errs := make([]error, len(items))
-	var wg sync.WaitGroup
-	for i, c := range items {
-		if c.Stopped() {
-			continue
-		}
-		wg.Go(func() {
-			if err := s.Engine.StopContainer(ctx, c.ID); err != nil {
-				errs[i] = fmt.Errorf("%s: %w", c.Labels[docker.LabelService], err)
-			}
-		})
-	}
-	wg.Wait()
-	return errors.Join(errs...)
 }

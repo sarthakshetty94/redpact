@@ -55,8 +55,11 @@ function reportTheme() {
   return { theme, css: `:root{color-scheme:${theme};${vars}}` };
 }
 
+// The frame is as tall as its content. A scrollbar would take width from the
+// page while it is measured, so pictures shrink and the height comes out short.
 const styles = `
 :root{--rp-sans:"Inter Variable",system-ui,sans-serif;--rp-mono:ui-monospace,monospace;--rp-add-bg:color-mix(in srgb,var(--rp-add) 10%,transparent)}
+html{scrollbar-width:none}
 html,body{margin:0!important;padding:0!important;background:transparent!important;height:auto!important;min-height:0!important}
 body{display:flow-root;color:var(--rp-fg);font:15px/1.6 var(--rp-sans);overflow-wrap:anywhere}
 :where(body>:first-child){margin-block-start:0}

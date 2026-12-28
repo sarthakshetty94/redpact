@@ -1,0 +1,109 @@
+<section class="r" lang="en">
+  <div>
+    <h2>A retried signup no longer takes a second place in line</h2>
+    <p>
+      The client gives up after <span data-value="timeout">2.0 s</span> and tries again, but the first signup is still running. Any signup
+      slower than that could be written twice. MySQL now keeps the first and ignores the second.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="sequence"></div>
+    <figcaption>
+      Family 7 signs up while another transaction holds the daycare’s rows for <span data-value="held">2.6 s</span>. The retry leaves
+      <span data-value="overlap">0.4 s</span> before the first insert can finish. Illustrative timing.
+    </figcaption>
+  </figure>
+  <div>
+    <h2>✕ One MySQL test still fails</h2>
+    <p>
+      <code>keeps the earliest signup when a client retries</code> expects 1 row after the migration and finds 0. The cleanup in
+      <code>V3__drop_legacy_signups.sql</code> is the first place to look: its join uses <code>&lt;&gt;</code> on <code>entry_id</code>,
+      which matches both copies of a signup, not only the later one. Until it passes, this migration could remove families who signed up
+      twice.
+    </p>
+  </div>
+</section>
+<script>
+  {
+    /* kit */
+    // Seconds since the family pressed "Sign up".
+    const timeout = 2;
+    const backoff = 0.2;
+    const hop = 0.03;
+    const held = 2.6;
+    const write = 0.03;
+
+    const signup = { sent: 0, insert: hop * 2, written: held + write };
+    const retry = { sent: timeout + backoff };
+    retry.insert = retry.sent + hop * 2;
+    // Both inserts wait for the same lock, and the retry's runs second.
+    retry.written = Math.max(held, retry.insert) + write * 2;
+
+    figure(
+      "sequence",
+      (width) => (wide(width) ? 280 : 340),
+      () =>
+        "One signup and its retry on a shared time axis. Both inserts finish when the lock is released. On main the retry writes a duplicate row. On this branch it is ignored.",
+      (width, height) => {
+        const roomy = wide(width);
+        const left = roomy ? 124 : 0;
+        const x = scale(roomy ? 3.5 : 4.1, left + 2, width);
+        const head = roomy ? 0 : 18;
+        const row = 20;
+        const pitch = roomy ? 58 : 72;
+        const floor = height - 22;
+        let out = [0, 1, 2, 3]
+          .map((t) => line(x(t), 26, x(t), floor) + text(x(t), height - 9, t ? t : "0 s", "", t ? "middle" : "start"))
+          .join("");
+        // The retry arrives while the lock is still held. The shading starts at its
+        // row, clear of the words beside the first attempt.
+        const shade = 38 + head + row / 2;
+        out += `<rect${attrs({ x: x(retry.sent), y: shade, width: x(held) - x(retry.sent), height: floor - shade, class: "band" })}/>`;
+        out += text(x(timeout) - 5, 9, "client timeout", "", "end") + text(x(held) + 5, 9, "lock released");
+        out += line(x(timeout), 2, x(timeout), floor, "mark") + line(x(held), 2, x(held), floor, "mark");
+
+        const lanes = [
+          {
+            name: "Client",
+            first: [signup.sent, timeout, roomy ? "✕ gives up" : "✕"],
+            second: [retry.sent, retry.written + hop * 2, "✓ told it worked"],
+          },
+          { name: "API", first: [hop, signup.written + hop, "nobody waiting"], second: [retry.sent + hop, retry.written + hop, ""] },
+          {
+            name: roomy ? "MySQL, main" : "MySQL on main",
+            first: [signup.insert, signup.written, "✓ row 412"],
+            second: [retry.insert, retry.written, roomy ? "✕ row 413, a duplicate" : "✕ duplicate row", "bad"],
+          },
+          {
+            name: roomy ? "MySQL, this branch" : "MySQL on this branch",
+            first: [signup.insert, signup.written, "✓ row 412"],
+            second: [retry.insert, retry.written, roomy ? "✓ ignored, 0 rows" : "✓ ignored", "good"],
+          },
+        ];
+        const top = (i) => 38 + i * pitch + head;
+        // Each request's way down from the client.
+        // In a narrow pane the first one passes the lane names, so it breaks there.
+        for (const i of [0, 1, 2]) {
+          const at = x(signup.insert);
+          out += line(at, top(i), at, top(i + 1) - (roomy ? 0 : 30), "hand ink");
+          out += line(at, top(i + 1) - 9, at, top(i + 1), "hand ink");
+        }
+        out += line(x(retry.insert), top(0) + row, x(retry.insert), top(3) + row, "hand accent");
+        lanes.forEach(({ name, first, second }, i) => {
+          const y = top(i);
+          out += text(0, roomy ? y : y - 19, name, "strong halo");
+          out += bar(x(first[0]), x(first[1]), y, 7, "ink");
+          // No halo on the first: it would cut into the shading behind it.
+          out += text(x(first[1]) + 8, y, first[2], i ? "halo" : "");
+          out += bar(x(second[0]), x(second[1]), y + row, 7, "accent");
+          out += text(x(second[1]) + 8, y + row, second[2], "halo " + (second[3] ? "strong " + second[3] : ""));
+          out += text(x(timeout) - 8, y + row, i < 2 ? "retry" : "second insert", "halo", "end");
+        });
+        return out;
+      },
+    );
+
+    const seconds = (value) => value.toFixed(1) + " s";
+    state({ timeout: seconds(timeout), held: seconds(held), overlap: seconds(held - retry.sent) });
+  }
+</script>

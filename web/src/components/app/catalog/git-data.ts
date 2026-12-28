@@ -1,8 +1,9 @@
 import type { Graph, FileChange } from "@/api/generated/git";
 import type { Read } from "../resource";
-import { signupChanges, stat, total, vacancyChanges } from "../review-examples";
+import { cacheChanges, forecastChanges, signupChanges, stat, total, vacancyAlerts, vacancyChanges } from "../review-examples";
 
-const [alerts, waitlist, cache, alertsTest, waitlistTest] = vacancyChanges;
+const [latency, template, alerts, waitlist, cache, alertsTest, waitlistTest] = vacancyChanges;
+const [weights, forecast, forecastPage, forecastTest] = forecastChanges;
 const file = (path: string, old: string[] | null, next: string[]): FileChange => ({
   path,
   status: old ? "modified" : "added",
@@ -11,24 +12,21 @@ const file = (path: string, old: string[] | null, next: string[]): FileChange =>
 });
 // Newest first: sha, parents, message, author, time, changes.
 const commits: [string, string[], string, string, string, FileChange[]][] = [
-  ["4f9c2e1", ["b7d03a8"], "Notify waiting families when a seat opens", "Mina Cho", "2026-12-15T10:42:00Z", [alerts, cache, alertsTest]],
+  ["4f9c2e1", ["b7d03a8"], "Send seat notices as one batch", "Mina Cho", "2026-12-15T10:42:00Z", [latency, alerts, cache, alertsTest]],
   ["c81e5d2", ["8a2f6b0"], "Ignore retried signups on insert", "Daniel Ortiz", "2026-12-15T09:18:00Z", signupChanges],
-  ["b7d03a8", ["8a2f6b0"], "Add Waitlist.position", "Mina Cho", "2026-12-15T08:05:00Z", [waitlist, waitlistTest]],
+  ["b7d03a8", ["8a2f6b0"], "Add Waitlist.position", "Mina Cho", "2026-12-15T08:05:00Z", [template, waitlist, waitlistTest]],
+  ["e2a9f47", ["8a2f6b0"], "Expire cached seat counts after a minute", "Priya Shah", "2026-12-14T16:30:00Z", cacheChanges],
+  ["5e7a1c4", ["9d02f6b"], "Hide forecasts past 26 weeks", "Daniel Ortiz", "2026-12-14T15:12:00Z", [forecast, forecastPage, forecastTest]],
+  ["9d02f6b", ["8a2f6b0"], "Fit the wait forecast on past signups", "Daniel Ortiz", "2026-12-14T13:40:00Z", [weights]],
+  ["8a2f6b0", ["c4d7b16", "6b4e1a7"], "Merge branch 'feat/signup-api'", "Priya Shah", "2026-12-14T11:02:00Z", []],
   [
-    "e2a9f47",
-    ["8a2f6b0"],
-    "Expire cached seat counts after a minute",
-    "Priya Shah",
-    "2026-12-14T16:30:00Z",
-    [
-      file(
-        "src/main/kotlin/storage/AvailabilityCache.kt",
-        ["        redis.set(key, json.writeValueAsString(value))"],
-        ["        redis.set(key, json.writeValueAsString(value), SetArgs().ex(60))"],
-      ),
-    ],
+    "c4d7b16",
+    ["d15c3e9"],
+    "Notify families when a seat opens",
+    "Mina Cho",
+    "2026-12-14T09:26:00Z",
+    [file("src/main/kotlin/waitlist/VacancyAlerts.kt", null, vacancyAlerts)],
   ],
-  ["8a2f6b0", ["d15c3e9", "6b4e1a7"], "Merge branch 'feat/signup-api'", "Priya Shah", "2026-12-14T11:02:00Z", []],
   [
     "6b4e1a7",
     ["3f80c2d"],
@@ -97,6 +95,7 @@ export const graph: Graph = {
   branches: [
     { name: "feat/vacancy-alerts", sha: "4f9c2e1", remote: false, checkoutId: null },
     { name: "fix/duplicate-signup", sha: "c81e5d2", remote: false, checkoutId: null },
+    { name: "feat/wait-forecast", sha: "5e7a1c4", remote: false, checkoutId: null },
     { name: "fix/cache-expiry", sha: "e2a9f47", remote: false, checkoutId: null },
     { name: "main", sha: "8a2f6b0", remote: false, checkoutId: null },
     { name: "origin/main", sha: "8a2f6b0", remote: true, checkoutId: null },

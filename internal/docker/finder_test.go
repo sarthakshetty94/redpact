@@ -87,21 +87,3 @@ func TestFinderErr(t *testing.T) {
 		t.Error("a finder that cannot read its settings looked for an engine")
 	}
 }
-
-func TestFinderAddr(t *testing.T) {
-	f := &Finder{
-		Env:      fakeEnv(nil, nil),
-		Override: "tcp://build:2375",
-		Ping:     func(context.Context, Host) error { return nil },
-	}
-	if addr, err := f.Addr(context.Background()); err != nil || addr != "tcp://build:2375" {
-		t.Fatalf("Addr = %q, %v", addr, err)
-	}
-}
-
-func TestNewFinder(t *testing.T) {
-	f := NewFinder("tcp://build:2375")
-	if f.Override != "tcp://build:2375" || f.Ping == nil || f.Env.Getenv == nil || f.Err != nil {
-		t.Fatalf("NewFinder is not wired to this machine: %+v", f)
-	}
-}

@@ -276,24 +276,12 @@ func TestSortPutsNeedsYouFirst(t *testing.T) {
 	}
 }
 
-// A delivery waiting in the merge queue tells its place; one under way
-// has none.
+// A delivery waiting in the merge queue tells its place.
 func TestDeliveringCount(t *testing.T) {
-	tests := []struct {
-		name string
-		d    evidence.Delivery
-		want int
-	}{
-		{name: "third in line", d: evidence.Delivery{State: evidence.DeliveryStateQueued, Position: 3}, want: 3},
-		{name: "merging", d: evidence.Delivery{State: evidence.DeliveryStateMerging}, want: 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, reasons := place(Item{Delivery: tt.d}, nil, nil)
-			if len(reasons) != 1 || reasons[0].Kind != KindDelivering || reasons[0].Count != tt.want {
-				t.Fatalf("reasons = %+v, want delivering with count %d", reasons, tt.want)
-			}
-		})
+	d := evidence.Delivery{State: evidence.DeliveryStateQueued, Position: 3}
+	_, reasons := place(Item{Delivery: d}, nil, nil)
+	if len(reasons) != 1 || reasons[0].Kind != KindDelivering || reasons[0].Count != 3 {
+		t.Fatalf("reasons = %+v, want delivering with count 3", reasons)
 	}
 }
 

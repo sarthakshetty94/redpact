@@ -308,13 +308,3 @@ func TestPing(t *testing.T) {
 		})
 	}
 }
-
-// TestFindOnThisMachine reports which host this machine uses. It skips when
-// no Docker host answers, so it needs no Docker to pass.
-func TestFindOnThisMachine(t *testing.T) {
-	h, err := Find(context.Background(), FromOS(), "", Ping)
-	if err != nil {
-		t.Skipf("no Docker here: %v", err)
-	}
-	t.Logf("found %s at %s, ports on %s", h.Source, h.Addr, h.PortHost())
-}

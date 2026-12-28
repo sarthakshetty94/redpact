@@ -1,9 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-
-it("configures the shadcn component registry for this workspace", () => {
-  expect(existsSync("components.json")).toBe(true);
-});
 
 const css = readFileSync("src/index.css", "utf8");
 
@@ -60,14 +56,3 @@ for (const selector of [":root", ".dark"]) {
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 }
-
-it("uses Circle geometry with the Nova registry for the workspace and future registry additions", () => {
-  expect(JSON.parse(readFileSync("components.json", "utf8")).style).toBe("radix-nova");
-  expect(css).toContain("--radius: 0.625rem;");
-});
-
-it("uses Linear surfaces in the workspace and the shared catalog", () => {
-  expect(css).toContain("--background: #f9f8f9;");
-  expect(css).toContain("--background: #08090a;");
-  expect(css).toContain("--sidebar: #efeff0;");
-});

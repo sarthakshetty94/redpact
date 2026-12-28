@@ -36,8 +36,8 @@ type listed struct {
 }
 
 // listsTTL is how long lists read stay in use. Reading them runs git once
-// per repository, and the web reads repositories on every event; a list a
-// person just saved shows within this time.
+// per repository, and the web reads repositories on every event; one
+// redpact kept is read at once (Heard), one edited by hand within this time.
 const listsTTL = 5 * time.Second
 
 // lists returns every list that parses, read at most once per listsTTL.

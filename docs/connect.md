@@ -62,9 +62,16 @@ it to set Redpact up. The agent follows the skill's setup reference:
    `.redpact/settings.json`. It never replaces existing settings unless you
    asked for that.
 
-If the repository's tests need a database, a broker or another repository's
-app, the agent can also set up a project: a list of services shared by
-several repositories. See [Services](./settings.md#services).
+The same request goes on to what **Infrastructure** in the dashboard shows,
+as far as the repository has it, and the agent asks before each write:
+
+- The app and the services it and the tests need, as a project's service
+  list, and a diagram of them. See [Services](./settings.md#services).
+- The base branch, which work is compared with and merged into
+  (`redpact base`).
+- The app running at the tip of that branch, once the settings are on it.
+  You start and stop it under **Infrastructure → Services**. See
+  [The base branch app](./settings.md#the-base-branch-app).
 
 ## 3. Commit
 

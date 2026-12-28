@@ -263,9 +263,9 @@ func TestBaseEndpoints(t *testing.T) {
 		want               string
 		changed            bool
 	}{
-		{"GET", "/api/v1/repos/r1/base", "", 200, `{"repoId":"r1","base":"main","chosen":false,"branches":["develop","main"]}`, false},
+		{"GET", "/api/v1/repos/r1/base", "", 200, `{"ok":true,"repoId":"r1","base":"main","chosen":false,"branches":["develop","main"]}`, false},
 		{"GET", "/api/v1/repos/nope/base", "", 404, `"not_found"`, false},
-		{"POST", "/api/v1/repos/r1/base", `{"branch":"develop"}`, 200, `{"repoId":"r1","base":"develop","chosen":true,`, true},
+		{"POST", "/api/v1/repos/r1/base", `{"branch":"develop"}`, 200, `{"ok":true,"repoId":"r1","base":"develop","chosen":true,`, true},
 		{"POST", "/api/v1/repos/r1/base", `{"branch":"gone"}`, 400, `"invalid_request"`, false},
 		{"POST", "/api/v1/repos/r1/base", `{"branch":""}`, 400, `"invalid_request"`, false},
 		{"POST", "/api/v1/repos/r1/base", `not json`, 400, `"invalid_request"`, false},

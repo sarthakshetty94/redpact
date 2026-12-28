@@ -98,7 +98,8 @@ export function Infrastructure({
   read,
   write,
   revision = 0,
-}: ProjectProps & { project: Workspace; write?: Write; revision?: number }) {
+  dark,
+}: ProjectProps & { project: Workspace; write?: Write; revision?: number; dark?: boolean }) {
   const [retry, setRetry] = useState(0);
   const [view, setView] = useState("services");
   const prefix = "projects/" + encodeURIComponent(project.id);
@@ -159,7 +160,7 @@ export function Infrastructure({
         ) : diagram.failed && diagram.data === undefined ? (
           <InlineAlert>Couldn’t load diagram. {refresh}</InlineAlert>
         ) : (
-          <Diagram url={diagram.data?.url} />
+          <Diagram url={diagram.data?.url} dark={dark} />
         )}
       </TabsContent>
     </Tabs>

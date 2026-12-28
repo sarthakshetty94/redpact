@@ -23,6 +23,10 @@ export interface SetupOutput {
   repo?: string;
   settings?: SetupSettings;
   candidates?: SetupTest[];
+  /**
+   * Compose names the Compose files a scan found, from the repository's root.
+   */
+  compose?: string[];
   state?: setup.State;
   tests?: SetupCheckedTest[];
   warnings?: string[];

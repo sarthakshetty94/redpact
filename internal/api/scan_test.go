@@ -30,6 +30,11 @@ func TestLocalScanner(t *testing.T) {
 				"candidates":[{"name":"go","command":"go test ./..."},{"name":"web","dir":"web","command":"npm test"}]}`,
 		},
 		{
+			name: "names the Compose files",
+			fake: fakeSetup{scanned: setup.ScanResult{Root: "/repo", SettingsPath: settings, Compose: []string{"docker-compose.yml"}}},
+			want: `{"ok":true,"repo":"/repo","settings":{"path":"` + settings + `","found":false},"candidates":[],"compose":["docker-compose.yml"]}`,
+		},
+		{
 			name: "finds nothing in a repository with settings",
 			fake: fakeSetup{scanned: setup.ScanResult{Root: "/repo", SettingsPath: settings, SettingsFound: true}},
 			want: `{"ok":true,"repo":"/repo","settings":{"path":"` + settings + `","found":true},"candidates":[]}`,

@@ -113,13 +113,11 @@ func (h *handler) repoTests(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) repoBase(w http.ResponseWriter, r *http.Request) {
 	v, err := h.Repos.Base(r.Context(), r.PathValue("repo"))
-	writeGit(w, v, err)
+	writeGit(w, BaseOutput{OK: true, BaseChoice: &v}, err)
 }
 
 func (h *handler) setRepoBase(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Branch string `json:"branch"`
-	}
+	var req baseRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil || req.Branch == "" {
 		writeError(w, http.StatusBadRequest, "invalid_request", "the request must be a JSON object with branch")
 		return
@@ -139,7 +137,7 @@ func (h *handler) changeBase(w http.ResponseWriter, r *http.Request, branch stri
 	if err == nil && h.Events != nil {
 		h.Events.Publish(evidence.Event{Type: evidence.CheckoutChanged, At: h.Now().UTC()})
 	}
-	writeGit(w, v, err)
+	writeGit(w, BaseOutput{OK: true, BaseChoice: &v}, err)
 }
 
 // writeGit writes a Repos result or maps its error.

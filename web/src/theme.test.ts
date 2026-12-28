@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { pageTokens } from "./model/page-tokens";
 
 it("configures the shadcn component registry for this workspace", () => {
   expect(existsSync("components.json")).toBe(true);
@@ -60,6 +61,18 @@ for (const selector of [":root", ".dark"]) {
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+it("gives the pages agents write the app's own colours", () => {
+  const page = readFileSync("src/model/page-theme.css", "utf8");
+  const value = (selector: string, token: string) =>
+    css
+      .split(selector + " {")[1]
+      .split("}")[0]
+      .match(new RegExp("--" + token + ": (#[\\da-f]{6});"))?.[1];
+  for (const [key, token] of Object.entries(pageTokens)) {
+    expect(page).toContain(`--rp-${key}: light-dark(${value(":root", token)}, ${value(".dark", token)});`);
+  }
+});
 
 it("uses Circle geometry with the Nova registry for the workspace and future registry additions", () => {
   expect(JSON.parse(readFileSync("components.json", "utf8")).style).toBe("radix-nova");

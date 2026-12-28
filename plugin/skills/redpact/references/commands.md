@@ -192,6 +192,16 @@ stay out of the record. Body previews can contain sensitive data, so
 do not record requests that return credentials or personal data.
 Continue to run the project's automated checks for the work report.
 
+## The base branch
+
+`redpact base` prints `ok`, `repoId`, `base` (the branch work is compared with
+and merged into, `""` when there is none), `chosen` (true when a person picked
+it, false when Redpact inferred it) and `branches`. `redpact base <branch>`
+picks an existing branch for this machine and `redpact base --auto` leaves it
+to Redpact again; both print the same. It changes what every worktree of the
+repository is compared with and where merges go, so run them only when the
+user named the branch or asked for it.
+
 ## The base branch app
 
 `redpact app` reaches the repository's app running at the tip of its base

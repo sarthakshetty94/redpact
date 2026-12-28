@@ -116,6 +116,21 @@ func TestScan(t *testing.T) {
 	}
 }
 
+func TestScanFindsComposeFiles(t *testing.T) {
+	s := service(fakeFiles{}, &fakeRunner{}, fakeChecks{})
+	s.Scanner = fakeScanner{snap: Snapshot{Folders: []Folder{
+		{Files: []string{"docker-compose.yml", "go.mod"}},
+		{Dir: "infra", Files: []string{"README.md", "compose.yaml"}},
+	}}}
+	got, err := s.Scan(context.Background(), "/repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"docker-compose.yml", "infra/compose.yaml"}; !reflect.DeepEqual(got.Compose, want) {
+		t.Errorf("Compose = %q, want %q", got.Compose, want)
+	}
+}
+
 func TestCheck(t *testing.T) {
 	tests := []struct {
 		name      string

@@ -92,6 +92,18 @@ func clientCommands() []clientCommand {
 			call: func(c Client, dir string) (any, error) { return c.LocalValueNames(ctx, dir) },
 		},
 		{
+			name: "base", path: "GET /api/v1/repos/r1/base", sent: `null`, worktree: true,
+			call: func(c Client, dir string) (any, error) { return c.Base(ctx, dir) },
+		},
+		{
+			name: "base <branch>", path: "POST /api/v1/repos/r1/base", sent: `{"branch":"develop"}`, worktree: true,
+			call: func(c Client, dir string) (any, error) { return c.SetBase(ctx, dir, "develop") },
+		},
+		{
+			name: "base --auto", path: "DELETE /api/v1/repos/r1/base", sent: `null`, worktree: true,
+			call: func(c Client, dir string) (any, error) { return c.SetBase(ctx, dir, "") },
+		},
+		{
 			name: "app", path: "GET /api/v1/repos/r1/baseApp", sent: `null`, worktree: true,
 			call: func(c Client, dir string) (any, error) { return c.BaseApp(ctx, dir) },
 		},

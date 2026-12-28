@@ -123,6 +123,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	env.Status = cli.RuntimeStatus{Connect: connect}
 	env.Vault = cli.RuntimeVault{Connect: connect}
 	env.Releaser = cli.RuntimeReleaser{Connect: connect}
+	env.Bases = cli.RuntimeBases{Connect: connect}
 	env.BaseApps = cli.RuntimeBaseApps{Connect: connect}
 	env.Setup = cli.RuntimeSetup{Connect: connect}
 	env.Projects = cli.RuntimeProjects{Connect: connect}

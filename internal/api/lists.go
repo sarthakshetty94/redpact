@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/wo658/redpact/internal/evidence"
 	"github.com/wo658/redpact/internal/setup"
 )
 
@@ -184,6 +185,11 @@ func (h *handler) applyList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.Lists.Apply(r.Context(), []byte(req.List), req.Replace)
+	// Its repositories now belong to another project: what is read next,
+	// such as the project of a diagram, and the open web see it at once.
+	if err == nil && h.Events != nil {
+		h.Events.Publish(evidence.Event{Type: evidence.CheckoutChanged, At: h.Now().UTC()})
+	}
 	status, out := projectApplyAnswer(res, err, []byte(req.List))
 	writeJSON(w, status, out)
 }

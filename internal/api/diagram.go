@@ -190,6 +190,11 @@ func (h *handler) diagramPage(w http.ResponseWriter, r *http.Request) {
 // person's cookie; the page may only style itself and show images and
 // fonts it carries inline. The web frames it with an empty sandbox
 // attribute as well.
+//
+// The page cannot ask which theme the person chose, so the theme query
+// says it; without one the browser's own decides. Redpact's colours come
+// before the page, so whatever the page styles itself wins, and the parser
+// drops the page's own doctype and merges its html element into this one.
 func writeAgentPage(w http.ResponseWriter, r *http.Request, page []byte) {
 	h := w.Header()
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'")
@@ -201,6 +206,11 @@ func writeAgentPage(w http.ResponseWriter, r *http.Request, page []byte) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
+		html := "<html>"
+		if theme := r.URL.Query().Get("theme"); theme == "light" || theme == "dark" {
+			html = `<html data-theme="` + theme + `">`
+		}
+		_, _ = io.WriteString(w, "<!doctype html>"+html+"<style>"+web.PageTheme+"</style>")
 		_, _ = w.Write(page)
 		_, _ = io.WriteString(w, "<style>"+web.Scrollbars+"</style>")
 	}

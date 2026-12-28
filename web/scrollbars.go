@@ -7,3 +7,9 @@ import _ "embed"
 //
 //go:embed src/model/scrollbars.css
 var Scrollbars string
+
+// PageTheme gives those pages the app's surface, text and colours, light
+// and dark, under the names work reports use.
+//
+//go:embed src/model/page-theme.css
+var PageTheme string

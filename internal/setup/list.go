@@ -25,6 +25,9 @@ var composeNames = []string{"compose.yaml", "compose.yml", "docker-compose.yaml"
 // ProjectRepos finds repositories and their remotes.
 type ProjectRepos interface {
 	Root(ctx context.Context, dir string) (string, error)
+	// Repo returns the main worktree of the repository holding dir, which
+	// stays when the worktree a list was made in is gone.
+	Repo(ctx context.Context, dir string) (string, error)
 	// Remote returns the origin remote's URL, or "" when there is none.
 	Remote(ctx context.Context, root string) (string, error)
 }
@@ -176,7 +179,8 @@ type listCheck struct {
 }
 
 // Scan reads the repositories in dirs and proposes a list from their
-// Compose files.
+// Compose files and the apps their settings describe. It names each by its
+// main worktree, even when a dir is in a linked one.
 func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, error) {
 	var res ProjectScanResult
 	repos := map[string]string{}
@@ -184,8 +188,12 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 	named := map[string]bool{}
 	type usage struct{ repo, test, name string }
 	var uses []usage
+	// apps are the repositories whose settings describe an app, and own the
+	// drafted services of each repository's Compose files.
+	var apps []string
+	own := map[string][]string{}
 	for _, dir := range dirs {
-		root, err := l.Repos.Root(ctx, dir)
+		root, err := l.Repos.Repo(ctx, dir)
 		if err != nil {
 			return ProjectScanResult{}, &ProjectError{Code: ProjectNoWorktree, Err: err}
 		}
@@ -226,6 +234,7 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 					continue
 				}
 				named[svc] = true
+				own[name] = append(own[name], svc)
 				services[svc] = map[string]string{"from": c.From}
 			}
 		}
@@ -234,6 +243,9 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: %v", name, err))
 		}
 		if found {
+			if settings.App != nil {
+				apps = append(apps, name)
+			}
 			for _, test := range sortedKeys(settings.Tests) {
 				for _, u := range settings.Tests[test].Uses {
 					use, _ := config.ParseUse(u)
@@ -242,6 +254,19 @@ func (l Lists) Scan(ctx context.Context, dirs []string) (ProjectScanResult, erro
 			}
 		}
 		res.Repos = append(res.Repos, repo)
+	}
+	// Apps come last, so a Compose service of any repository keeps its name.
+	for _, name := range apps {
+		if named[name] {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: its app is left out of the draft: a Compose service is named %q", name, name))
+			continue
+		}
+		named[name] = true
+		app := map[string]any{"app": name}
+		if len(own[name]) > 0 {
+			app["uses"] = own[name]
+		}
+		services[name] = app
 	}
 	for _, u := range uses {
 		if !named[u.name] {
@@ -433,12 +458,18 @@ func (l Lists) Save(ctx context.Context, name, dir string, replace bool) (WriteR
 	if err != nil {
 		return WriteResult{}, &ProjectError{Code: ProjectNoWorktree, Err: err}
 	}
+	// The file goes into the worktree the person works in, to commit there;
+	// the list knows the repository by its main one.
+	repoRoot, err := l.Repos.Repo(ctx, root)
+	if err != nil {
+		return WriteResult{}, err
+	}
 	member := false
 	urls := map[string]string{}
 	var missing []string
 	for _, repo := range sortedKeys(list.Repos) {
 		loc := list.Repos[repo]
-		member = member || loc == root
+		member = member || loc == repoRoot
 		url, err := l.Repos.Remote(ctx, loc)
 		if err != nil {
 			return WriteResult{}, err
@@ -493,6 +524,13 @@ func (l Lists) checkRepo(ctx context.Context, loc string) []string {
 	}
 	if root != loc {
 		return []string{fmt.Sprintf("is inside the repository at %s; name its root", root)}
+	}
+	main, err := l.Repos.Repo(ctx, loc)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	if main != loc {
+		return []string{fmt.Sprintf("is a linked worktree; name the repository's main worktree %s", main)}
 	}
 	return nil
 }

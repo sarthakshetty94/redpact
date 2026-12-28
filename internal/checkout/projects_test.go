@@ -501,3 +501,20 @@ func TestStackTellsWhichExternalAddressesAnswer(t *testing.T) {
 		t.Fatalf("addresses once it stopped = %+v, want %+v", got, want(false))
 	}
 }
+
+// A diagram handed in right after its list was kept belongs to the list's
+// project, so the change is not left to the cache's time.
+func TestListsAreReadAgainAfterAChange(t *testing.T) {
+	s, _ := newService()
+	lists := fakeLists{}
+	s.Lists = lists
+	ctx := context.Background()
+	if got := s.ProjectOf(ctx, "/r1"); got != "" {
+		t.Fatalf("project = %q before the list, want none", got)
+	}
+	lists["shop"] = shopList
+	s.Heard(evidence.Event{Type: evidence.CheckoutChanged})
+	if got := s.ProjectOf(ctx, "/r1"); got != "shop" {
+		t.Fatalf("project = %q after the change, want shop", got)
+	}
+}

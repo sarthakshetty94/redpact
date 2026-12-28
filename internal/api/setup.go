@@ -26,16 +26,18 @@ type Setup interface {
 // its proposed settings. The runtime sends it and `redpact setup` prints
 // it as it is.
 type SetupOutput struct {
-	OK         bool                `json:"ok"`
-	Repo       string              `json:"repo,omitempty"`
-	Settings   *SetupSettings      `json:"settings,omitempty"`
-	Candidates *[]SetupTest        `json:"candidates,omitempty"`
-	State      setup.State         `json:"state,omitempty"`
-	Tests      *[]SetupCheckedTest `json:"tests,omitempty"`
-	Warnings   *[]string           `json:"warnings,omitempty"`
-	Path       string              `json:"path,omitempty"`
-	Action     string              `json:"action,omitempty"`
-	Error      *Problem            `json:"error,omitempty"`
+	OK         bool           `json:"ok"`
+	Repo       string         `json:"repo,omitempty"`
+	Settings   *SetupSettings `json:"settings,omitempty"`
+	Candidates *[]SetupTest   `json:"candidates,omitempty"`
+	// Compose names the Compose files a scan found, from the repository's root.
+	Compose  []string            `json:"compose,omitempty"`
+	State    setup.State         `json:"state,omitempty"`
+	Tests    *[]SetupCheckedTest `json:"tests,omitempty"`
+	Warnings *[]string           `json:"warnings,omitempty"`
+	Path     string              `json:"path,omitempty"`
+	Action   string              `json:"action,omitempty"`
+	Error    *Problem            `json:"error,omitempty"`
 }
 
 // Passed says nothing failed: a scan, a write or a check whose tests all
@@ -179,6 +181,7 @@ func setupScanAnswer(res setup.ScanResult, err error) SetupOutput {
 		Repo:       res.Root,
 		Settings:   &SetupSettings{Path: res.SettingsPath, Found: res.SettingsFound},
 		Candidates: &candidates,
+		Compose:    res.Compose,
 	}
 	return out
 }

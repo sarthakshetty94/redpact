@@ -1,7 +1,7 @@
 ---
 name: redpact
 description: Redpact is a local app that runs a repository's own tests for coding-agent worktrees, compares failures with the base branch and gives people a work report to merge from. This skill drives its redpact command to run tests and read the verdict, write the work report, answer change requests and set a repository up. It needs the Redpact app on this computer (macOS or Linux). Use it in a repository whose team set Redpact up, which .redpact/settings.json shows, when running its tests, linters or builds, starting a worktree or branch for a task, checking whether a change is ready to merge, writing or updating a work report, or following up a merge or pull request Redpact made that failed. Elsewhere use it only when the user mentions Redpact or asks to set it up.
-compatibility: Needs macOS or Linux and the Redpact app with contract 2 (redpact context prints it).
+compatibility: Needs macOS or Linux and the Redpact app with contract 3 (redpact context prints it).
 ---
 
 # Redpact
@@ -25,7 +25,7 @@ Run `redpact context` in the worktree before the other `redpact` commands. It
 starts nothing and prints:
 
 ```json
-{"ok": true, "version": "v0.14.0", "contract": 2,
+{"ok": true, "version": "v0.16.0", "contract": 3,
  "report": {"language": "ko", "format": "html"}}
 ```
 
@@ -36,11 +36,11 @@ starts nothing and prints:
   use the project's own test commands, skip the steps below that need
   `redpact`, and say that the result has no Redpact verdict. When the task was
   to set Redpact up, stop there.
-- **`context` is an unknown command, or `contract` is below 2**: the
+- **`context` is an unknown command, or `contract` is below 3**: the
   installed Redpact is older than this skill. Tell the user, who can update
   it in the dashboard under Settings → Machine, and go on as when it is not
   found.
-- **`contract` is above 2**: this skill is older than the installed Redpact,
+- **`contract` is above 3**: this skill is older than the installed Redpact,
   so an answer may differ from what is written here. Tell the user, and carry
   on.
 - **`instructions`**: Redpact 0.15 and older may print this field too, with
@@ -132,8 +132,8 @@ Read the one you need when you need it:
 
 | When | Read |
 |---|---|
-| An answer's fields: `status`, `test`, `result`, delivery, `release`, `explore`, `app`, `doctor`, exit codes | [references/commands.md](references/commands.md) |
+| An answer's fields: `status`, `test`, `result`, delivery, `release`, `explore`, `base`, `app`, `doctor`, exit codes | [references/commands.md](references/commands.md) |
 | The user wants to see or compare the app as the base branch runs it | [references/commands.md](references/commands.md#the-base-branch-app) |
 | Writing and submitting the work report | [references/report.md](references/report.md), all of it, before you write |
-| The user asks to set Redpact up, a project's services, or the architecture diagram | [references/setup.md](references/setup.md) |
+| The user asks to set Redpact up, a project's services, the base branch, or the architecture diagram | [references/setup.md](references/setup.md) |
 | Any answer with an `error.code` | [references/errors.md](references/errors.md) |

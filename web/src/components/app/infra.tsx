@@ -291,9 +291,23 @@ export function AppRow({
   );
 }
 
-export function Diagram({ url }: { url?: string }) {
+/**
+ * Diagram shows the page an agent drew. The page runs no script, so the theme
+ * goes in its address, and a switch loads it again. The demo's page is a data
+ * URL, which takes no query and follows the frame's color-scheme.
+ */
+export function Diagram({ url, dark = false }: { url?: string; dark?: boolean }) {
   if (url) {
-    return <iframe sandbox="" title="Architecture diagram" src={url} className="block h-full w-full border-0" />;
+    const theme = dark ? "dark" : "light";
+    return (
+      <iframe
+        sandbox=""
+        title="Architecture diagram"
+        src={url.startsWith("data:") ? url : url + "&theme=" + theme}
+        style={{ colorScheme: theme }}
+        className="block h-full w-full border-0"
+      />
+    );
   }
   return (
     <section className="mx-auto max-w-2xl p-5 text-sm">

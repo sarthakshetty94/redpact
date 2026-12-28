@@ -49,13 +49,14 @@ A code not listed here means what the table above says.
 | `invalid_request` | the diagram page is empty |
 | `too_large` | the diagram page is over 1024 KiB |
 
-## The base branch app
+## The base branch and its app
 
 A code not listed here means what the first table says.
 
 | Code | Meaning |
 |---|---|
 | `no_worktree` | the folder is not inside a git repository |
+| `invalid_request` | the repository has no branch of that name |
 | `not_found` | the runtime does not know the repository yet; run `redpact status` in it once, then ask again |
 
 ## Reporting a bug

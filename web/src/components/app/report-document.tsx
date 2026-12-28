@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { diffArrays } from "diff";
 import type { Changes, FileChange } from "@/api/generated/git";
 import type { View } from "@/api/generated/report";
+import { pageTokens } from "@/model/page-tokens";
 import { useResource, type Read } from "./resource";
 import type { Tree } from "./navigation";
 
@@ -36,19 +37,7 @@ document.addEventListener("click", event => {
 
 function reportTheme() {
   const palette = window.getComputedStyle(document.documentElement);
-  const vars = Object.entries({
-    bg: "background",
-    fg: "foreground",
-    line: "border",
-    muted: "muted-foreground",
-    accent: "primary",
-    soft: "muted",
-    add: "success",
-    del: "destructive",
-    "del-bg": "danger-surface",
-    warn: "destructive",
-    "warn-bg": "danger-surface",
-  })
+  const vars = Object.entries(pageTokens)
     .map(([key, token]) => "--rp-" + key + ":" + palette.getPropertyValue("--" + token) + ";")
     .join("");
   const theme = document.documentElement.classList.contains("dark") ? "dark" : "light";

@@ -68,6 +68,9 @@ type Env struct {
 	// Releaser removes a worktree's workspace volume; nil
 	// when this machine has no data folder.
 	Releaser Releaser
+	// Bases reaches repositories' base branches; nil when this machine has
+	// no data folder.
+	Bases Bases
 	// BaseApps reaches repositories' base branch apps; nil when this
 	// machine has no data folder.
 	BaseApps BaseApps
@@ -93,7 +96,7 @@ commands:
 // usageOrder lists the commands in the order `redpact help` shows them.
 var usageOrder = []string{
 	"connect", "setup", "project", "status", "doctor", "test", "explore",
-	"result", "release", "app", "env", "context", "schema", "open", "serve",
+	"result", "release", "base", "app", "env", "context", "schema", "open", "serve",
 	"update", "version",
 }
 
@@ -103,7 +106,8 @@ var usageOrder = []string{
 var usageBlocks = map[string]string{
 	"connect": `  connect          say whether this repository has settings and the agent
                    skill, and how to install the skill, as JSON`,
-	"setup": `  setup scan       guess test commands from the build files, as JSON
+	"setup": `  setup scan       guess test commands from the build files and find Compose
+                   files, as JSON
   setup check <file>
                    run every test of proposed settings once and report
   setup apply <file> [--accept-failed] [--replace]
@@ -134,6 +138,9 @@ var usageBlocks = map[string]string{
                    print the worktree's work report as JSON, after
                    submitting your summary of the work when one is given`,
 	"release": `  release          remove the worktree's containers and workspace volume`,
+	"base": `  base [<branch> | --auto]
+                   print the repository's base branch, or pick it for this
+                   machine; --auto leaves it to Redpact again`,
 	"app": `  app [start|stop] print, start or stop the repository's app running in
                    a container at the tip of its base branch`,
 	"env": `  env set <name>   keep a value for this repository's tests on this
@@ -229,6 +236,8 @@ func Run(ctx context.Context, args []string, env Env) int {
 		return envCommand(ctx, args[1:], env)
 	case "release":
 		return release(ctx, args[1:], env)
+	case "base":
+		return baseCommand(ctx, args[1:], env)
 	case "app":
 		return appCommand(ctx, args[1:], env)
 	case "update":

@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light dark;
+  --rp-bg: light-dark(#f9f8f9, #08090a);
+  --rp-fg: light-dark(#282a30, #f7f8f8);
+  --rp-line: light-dark(#e9e8ea, #23252a);
+  --rp-muted: light-dark(#676670, #8a8f98);
+  --rp-accent: light-dark(#5b67ce, #a5acff);
+  --rp-soft: light-dark(#f1f0f2, #1c1c1f);
+  --rp-add: light-dark(#12734e, #59d6a5);
+  --rp-del: light-dark(#b42c44, #ff93a2);
+  --rp-del-bg: light-dark(#feebec, #3b1219);
+  --rp-warn: light-dark(#b42c44, #ff93a2);
+  --rp-warn-bg: light-dark(#feebec, #3b1219);
+  --rp-add-bg: color-mix(in srgb, var(--rp-add) 10%, transparent);
+  --rp-sans: "Inter Variable", system-ui, sans-serif;
+  --rp-mono: ui-monospace, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* On body, not html: a page that paints its own body still covers the whole canvas. */
+:where(body) {
+  margin: 0;
+  background: var(--rp-bg);
+  color: var(--rp-fg);
+  font: 15px/1.6 var(--rp-sans);
+}

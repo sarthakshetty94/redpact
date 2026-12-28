@@ -108,13 +108,35 @@ func TestDiagramRoutes(t *testing.T) {
 	}
 }
 
+// The page gets Redpact's colours before its own styles, so what it sets
+// itself wins, in the theme asked for or else the browser's.
+func TestDiagramPageFollowsTheTheme(t *testing.T) {
+	tests := []struct{ query, want string }{
+		{"&theme=dark", `<html data-theme="dark">`},
+		{"&theme=light", `<html data-theme="light">`},
+		{"", `<html>`},
+		{"&theme=%22%3E%3Cb%3E", `<html>`},
+	}
+	for _, tt := range tests {
+		s := newServer(t, nil)
+		resp := s.do(t, "GET", "/api/v1/projects/community/diagram:render?v=1"+tt.query, "", nil)
+		body := readBody(t, resp)
+		if want := "<!doctype html>" + tt.want + "<style>"; !strings.HasPrefix(body, want) {
+			t.Errorf("%q: page starts %.60q, want %q", tt.query, body, want)
+		}
+		if at := strings.Index(body, "--rp-bg"); at < 0 || at > strings.Index(body, diagramPage) {
+			t.Errorf("%q: the theme does not come before the page", tt.query)
+		}
+	}
+}
+
 // The page is an agent's HTML: it is served so that no script in it runs
 // and it cannot reach the API, whether framed or opened on its own.
 func TestDiagramPageIsSandboxed(t *testing.T) {
 	s := newServer(t, nil)
 	resp := s.do(t, "GET", "/api/v1/projects/community/diagram:render?v=1", "", nil)
 	body := readBody(t, resp)
-	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(body, diagramPage) || !strings.Contains(body, "::-webkit-scrollbar-thumb:hover") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, diagramPage) || !strings.Contains(body, "::-webkit-scrollbar-thumb:hover") {
 		t.Fatalf("status %d, body %q", resp.StatusCode, body)
 	}
 	h := resp.Header

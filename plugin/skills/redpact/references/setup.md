@@ -1,6 +1,7 @@
 # Setting Redpact up
 
-Contents: Before you start; A repository's settings; A project (Drawing the architecture,
+Contents: Before you start; A repository's settings; The base branch and
+its app; A project (Drawing the architecture,
 Running the tests in a container, What a run starts, Seed a container
 service's data, A repository's app, Project list format); Settings format.
 Errors of these commands are in [errors.md](errors.md).
@@ -11,14 +12,26 @@ propose, Redpact checks and writes, and the user agrees in the conversation.
 Never write `.redpact/settings.json`, `.redpact/stack.json` or anything in
 Redpact's data folder yourself.
 
-There are two things to set up:
+A request to set Redpact up covers all of this, as far as the repository
+has it:
 
-- **A repository's settings** (`.redpact/settings.json`): the test commands
-  Redpact runs in it. Every repository needs them.
-- **A project** (a service list): repositories that share services. Set one
-  up when the user asks for it, or when a repository's tests need a database,
-  broker or app that another repository defines. A repository that shares
-  nothing needs no project.
+- **The settings** (`.redpact/settings.json`): the test commands Redpact
+  runs and, when the repository has an app to run, how to start it (`app`).
+  Every repository needs them.
+- **A project** (a service list): the services and apps the dashboard shows
+  under Infrastructure. A repository needs one when it has an app, or when
+  its tests or app need a database, broker or another repository's app, even
+  if it shares them with no other repository. One with neither needs none.
+- **The architecture diagram** of that project.
+- **The base branch**, and the app running at its tip, which the user then
+  starts and stops under Infrastructure.
+
+Work in this order: propose the settings, the service list and the base
+branch together, so the user agrees once to what you will try and once to
+what is written. When a test `uses` a service, check and apply the list before
+`redpact setup check`, which starts that service. Then the diagram, and last
+the base branch and its app. When the user asked for one part only, do that
+part. Tell the user which parts you left out and why.
 
 ## Before you start
 
@@ -28,15 +41,18 @@ There are two things to set up:
   container or services: the user starts Docker, or agrees to run the tests
   on this machine with `"workspace": null`.
 - `redpact connect`, run in the repository, writes nothing and prints `repo`
-  and `settings.found`; the other fields need no action. When it is true, someone already set the repository
-  up: run `redpact test --full` and tell the user the verdict as it is.
+  and `settings.found`; the other fields need no action. When it is true, someone
+  already set the tests up: run `redpact test --full`, tell the user the
+  verdict as it is, and offer the parts that are missing, such as the project
+  or the base branch's app.
   `no_worktree` means this folder is not in a git repository: ask which one
   to set up.
 
 ## A repository's settings
 
 1. `redpact setup scan` — prints `candidates`: test commands guessed from the
-   build files. They are a starting point, not an answer.
+   build files. They are a starting point, not an answer. `compose` names the
+   Compose files at the root and one folder below, when there are any.
 2. Read the repository's README, build scripts, `package.json` scripts and CI
    workflows. Keep the commands the repository really uses; add what the guess
    missed, such as integration tests, linters and type checks; drop what does
@@ -48,7 +64,9 @@ There are two things to set up:
    `/tmp/redpact-settings.json`, in the format under Settings format below; `redpact schema settings` prints every key. Every test is `in-process` for now. Add `paths` where a
    test clearly covers one part of the repository, and `changeCommand` only
    where the repository's own tool can select cases by change; leave both out
-   when unsure.
+   when unsure. When the repository has an app a person can open or call,
+   add `app` (A repository's app, below), taken from how its scripts or
+   Dockerfile start it. The app needs a `workspace` image with its toolchain.
 4. Show the user the commands you propose, and the image Docker will pull for
    them if there is one, and ask whether to try them. After
    a yes, run `redpact setup check <file>`: Redpact runs every test once in this
@@ -72,6 +90,28 @@ There are two things to set up:
    `redpact test --full`, tell them the verdict, and say that `redpact open`
    shows the run in the dashboard.
 
+## The base branch and its app
+
+The base branch is what worktrees are compared with and merged into, and
+what the base branch app runs. The choice stays on this machine.
+
+1. `redpact base` prints `base`, `chosen` (false when Redpact inferred it) and
+   `branches`. Name the branch to the user and ask whether it is the one
+   their work merges into.
+2. Only when they name another: `redpact base <branch>`. It changes what every
+   worktree of the repository is compared with. `redpact base --auto` leaves
+   the choice to Redpact again.
+3. The app runs from the settings committed on the base branch, so it can
+   start only once `.redpact/settings.json` with `app` and `workspace` is
+   there. When you set up in another branch, tell the user what is missing and
+   stop here until it is merged.
+4. When the user agrees to start it: `redpact app start`, then `redpact app`
+   until `state` is `running` or `failed`
+   ([commands.md](commands.md#the-base-branch-app)). For `failed`, tell the
+   user `detail`; a fix goes to the base branch as any other change.
+5. Give the user its `url`, and say that it keeps running, follows the base
+   branch, and is started and stopped under Infrastructure, Services.
+
 ## A project
 
 A project is a set of repositories and one list of services that any test in
@@ -80,19 +120,25 @@ repositories already has, from an image, from an address Redpact does not
 start, or from one of the repositories' apps. No repository has to be an
 infrastructure repository.
 
-1. Ask the user which repositories belong to the project, unless they said.
-   A repository belongs to at most one project.
+1. Start from this repository alone. Add others when its tests or app need
+   what they define, or the user named them. A repository belongs to at most
+   one project.
 2. `redpact project scan <dir>...` with a folder of each repository. It
    prints `repos` (the name each repository gets and its root), `candidates`
    (each service a Compose file at a repository's root defines, with a
-   `problem` when Redpact cannot use it as it is), a `draft` list and
-   `warnings`, such as a test whose `uses` names a service no Compose file
-   defines.
+   `problem` when Redpact cannot use it as it is), a `draft` list with those
+   services and an app for each repository whose settings have `app`, and
+   `warnings`, such as a test whose `uses` names a service the draft lacks.
+   It reads and names each repository's main worktree, so settings you have
+   not merged yet are not in the draft.
 3. Edit the draft, in the format below, and write it to a file outside
    `.redpact/`, for example `/tmp/redpact-project.json`:
-   - Keep the Compose services the tests need; drop the rest.
-   - Add an `app` entry for each repository whose app another repository's
-     tests need, with the services that app `uses`.
+   - Keep the Compose services the tests or the app need; drop the rest. A
+     Compose file in a subfolder is named by its path, such as
+     `api/infra/compose.yaml`.
+   - Have an `app` entry for each repository with an app, with the services
+     that app `uses`. The draft names every service of the repository's own
+     Compose files; keep those the app connects to.
    - Add an inline entry (`provider`, `image`) for a service no file defines,
      and an `external` entry for an address with its variants.
    - Override values with `env`; change an image or command in the Compose
@@ -122,7 +168,7 @@ infrastructure repository.
 
 ### Drawing the architecture
 
-People see the project under Infra, Architecture as one picture you draw:
+People see the project under Infrastructure, Diagram as one picture you draw:
 which repositories' tests use which services, which services are apps of
 which repository, and which are shared or external. Redpact shows your page
 as it is, with the time you handed it in; it does not check what it says,
@@ -144,12 +190,19 @@ so draw only what the list and the repositories show.
      repositories whose tests run on one side, the services on the other,
      an arrow from each test repository to each service it uses, and mark
      apps, shared services and external ones apart.
-   - Give the page its own light background and text colours; it is not
-     styled by Redpact.
+   - It reads as part of the app, light or dark, like a work report. Redpact
+     gives the body its background, text colour and font, and reloads the page
+     when the reader switches the theme. Leave the page's background to it and
+     take every colour from its variables: `--rp-bg`, `--rp-fg`, `--rp-muted`
+     for labels, `--rp-line` for borders and arrows, `--rp-soft` for a box or
+     group, `--rp-accent` for the one thing that matters most, `--rp-add`,
+     `--rp-del`, `--rp-warn` and their `-bg` surfaces, `--rp-sans` and
+     `--rp-mono`. For a colour of your own, write
+     `light-dark(<light>, <dark>)`. Do not set `color-scheme`.
 3. Inside any worktree of one of the project's repositories, run
    `redpact project diagram <file.html>`. It replaces the project's previous
    diagram and prints `project`, `updatedAt` and `link`.
-4. Tell the user it is under Infra, Architecture, or give them `link`.
+4. Tell the user it is under Infrastructure, Diagram, or give them `link`.
 
 A repository that belongs to no project gets a diagram of its own the same
 way, run inside it.
@@ -247,8 +300,8 @@ restores the initial data; checks on a kept instance may see earlier writes.
 
 ### A repository's app
 
-A repository whose app another test needs (its own or another
-repository's) describes it in `.redpact/settings.json`:
+A repository with an app that people look at, or that a test needs (its own
+or another repository's), describes it in `.redpact/settings.json`:
 
 ```json
 "app": {

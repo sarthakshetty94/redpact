@@ -13,7 +13,9 @@ import (
 )
 
 type fakeProjectRepos struct {
-	roots   map[string]string
+	roots map[string]string
+	// linked maps a linked worktree's root to its main worktree.
+	linked  map[string]string
 	remotes map[string]string
 }
 
@@ -23,6 +25,14 @@ func (r fakeProjectRepos) Root(_ context.Context, dir string) (string, error) {
 		return "", errors.New("not a git repository")
 	}
 	return root, nil
+}
+
+func (r fakeProjectRepos) Repo(ctx context.Context, dir string) (string, error) {
+	root, err := r.Root(ctx, dir)
+	if main, ok := r.linked[root]; ok {
+		return main, err
+	}
+	return root, err
 }
 
 func (r fakeProjectRepos) Remote(_ context.Context, root string) (string, error) {
@@ -108,7 +118,8 @@ func newLists() (Lists, rwFiles, fakeLists) {
 	store := fakeLists{lists: map[string][]byte{}, checks: map[string][]byte{}}
 	return Lists{
 		Repos: fakeProjectRepos{
-			roots:   map[string]string{"/src/channel-api": "/src/channel-api", "/src/web": "/src/web", "/src/web/app": "/src/web"},
+			roots:   map[string]string{"/src/channel-api": "/src/channel-api", "/src/web": "/src/web", "/src/web/app": "/src/web", "/wt/web": "/wt/web"},
+			linked:  map[string]string{"/wt/web": "/src/web"},
 			remotes: map[string]string{"/src/channel-api": "https://example.com/team/channel-api.git", "/src/web": "https://example.com/team/web.git"},
 		},
 		Files: files,
@@ -149,6 +160,92 @@ func TestProjectScan(t *testing.T) {
 	}
 	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], `"api"`) {
 		t.Fatalf("warnings = %q, want one about api", res.Warnings)
+	}
+}
+
+// A linked worktree goes away with its work, so a list made from inside one
+// names the repository's main worktree.
+func TestProjectScanFromALinkedWorktree(t *testing.T) {
+	l, _, _ := newLists()
+	res, err := l.Scan(context.Background(), []string{"/wt/web", "/src/web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Repos) != 1 || res.Repos[0].Name != "web" || res.Repos[0].Root != "/src/web" {
+		t.Fatalf("repos = %+v, want only the main worktree /src/web", res.Repos)
+	}
+}
+
+func TestProjectScanDraftsApps(t *testing.T) {
+	const settings = `{"tests": {"unit": {"mode": "in-process", "command": "x"}}, "app": {"command": "java -jar app.jar"}}`
+	tests := []struct {
+		name     string
+		compose  map[string]config.ComposeService
+		wantUses []string
+		wantWarn string
+	}{
+		{
+			name:     "with the services of its own Compose file",
+			compose:  map[string]config.ComposeService{"mysql": {Image: "mysql:8.4"}, "kafka": {Image: "apache/kafka:4.1"}},
+			wantUses: []string{"kafka", "mysql"},
+		},
+		{name: "in place of a Compose service that builds it", compose: map[string]config.ComposeService{"channel-api": {Build: true}}, wantWarn: "is left out"},
+		{name: "unless its name is taken", compose: map[string]config.ComposeService{"channel-api": {Image: "x"}}, wantWarn: "its app is left out"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l, files, _ := newLists()
+			files["/src/channel-api/.redpact/settings.json"] = []byte(settings)
+			l.Compose = fakeCompose{"/src/channel-api/docker-compose.yml": {Services: tt.compose}}
+			res, err := l.Scan(context.Background(), []string{"/src/channel-api"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if all := strings.Join(res.Warnings, "\n"); (tt.wantWarn == "") != (all == "") || !strings.Contains(all, tt.wantWarn) {
+				t.Fatalf("warnings = %q, want %q", all, tt.wantWarn)
+			}
+			draft, err := config.ParseServiceList(res.Draft)
+			if err != nil {
+				t.Fatalf("the draft does not parse: %v\n%s", err, res.Draft)
+			}
+			app := draft.Services["channel-api"]
+			if tt.wantWarn == "its app is left out" {
+				if app.Kind != config.ServiceKindCompose {
+					t.Fatalf("channel-api = %+v, want the Compose service", app)
+				}
+				return
+			}
+			var uses []string
+			for _, u := range app.Uses {
+				uses = append(uses, u.String())
+			}
+			if app.Kind != config.ServiceKindApp || app.Repo != "channel-api" || !slices.Equal(uses, tt.wantUses) {
+				t.Fatalf("app = %+v, want one that uses %q", app, tt.wantUses)
+			}
+		})
+	}
+}
+
+func TestCheckRefusesALinkedWorktree(t *testing.T) {
+	l, _, _ := newLists()
+	res, err := l.Check(context.Background(), []byte(`{"name": "web", "repos": {"web": "/wt/web"}, "services": {"db": {"provider": "container", "image": "postgres:17"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.State != ListBroken || !strings.Contains(strings.Join(res.Problems(), "\n"), "/src/web") {
+		t.Fatalf("state %s, problems %q; want one naming the main worktree", res.State, res.Problems())
+	}
+}
+
+func TestSaveFromALinkedWorktree(t *testing.T) {
+	l, files, store := newLists()
+	store.lists["community"] = []byte(goodList)
+	res, err := l.Save(context.Background(), "community", "/wt/web", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/wt/web/.redpact/stack.json"; res.Path != want || files[want] == nil {
+		t.Fatalf("wrote %s, want %s, where the person commits it", res.Path, want)
 	}
 }
 

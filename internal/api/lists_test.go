@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/wo658/redpact/internal/config"
+	"github.com/wo658/redpact/internal/evidence"
 	"github.com/wo658/redpact/internal/setup"
 )
 
@@ -143,6 +144,29 @@ func TestProjectListRoutes(t *testing.T) {
 				t.Fatal(err)
 			}
 			sameJSON(t, got, tt.want)
+		})
+	}
+}
+
+func TestApplyingAListTellsReaders(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+		want bool
+	}{{name: "kept", want: true}, {name: "refused", err: &setup.ProjectError{Code: setup.ListExists, Err: errors.New("x")}}} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newServer(t, nil)
+			s.lists.err = tt.err
+			readBody(t, s.do(t, "POST", "/api/v1/projectLists:apply", `{"list":"{\"name\": \"shop\"}"}`, nil))
+			events, _, stop := s.bus.Subscribe(0, true, "")
+			stop()
+			got := false
+			for _, e := range events {
+				got = got || e.Event.Type == evidence.CheckoutChanged
+			}
+			if got != tt.want {
+				t.Fatalf("checkout.changed published = %v, want %v", got, tt.want)
+			}
 		})
 	}
 }

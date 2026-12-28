@@ -190,12 +190,14 @@ it("loads a saved project diagram only in a fully sandboxed frame", async () => 
   const read = vi.fn(async (path: string) =>
     path.endsWith("/stack") ? { services: [] } : { url: "/api/v1/projects/a%2Fb/diagram:render?v=1" },
   );
-  render(<Infrastructure project={project} read={read} />);
+  const { rerender } = render(<Infrastructure project={project} read={read} />);
   expect(await screen.findByText("No services")).toBeDefined();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Diagram" }));
   const frame = await screen.findByTitle("Architecture diagram");
   expect(frame.getAttribute("sandbox")).toBe("");
-  expect(frame.getAttribute("src")).toBe("/api/v1/projects/a%2Fb/diagram:render?v=1");
+  expect(frame.getAttribute("src")).toBe("/api/v1/projects/a%2Fb/diagram:render?v=1&theme=light");
+  rerender(<Infrastructure project={project} read={read} dark />);
+  expect(frame.getAttribute("src")).toBe("/api/v1/projects/a%2Fb/diagram:render?v=1&theme=dark");
 });
 
 it("invalidates a checked proposal when the settings change and prevents applying broken commands", async () => {

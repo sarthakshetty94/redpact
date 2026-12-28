@@ -26,6 +26,12 @@ func (s *Service) CacheBoard(ttl time.Duration) {
 // a client that refreshes on it sees the change. It suits Bus.Before.
 func (s *Service) Heard(e evidence.Event) {
 	stale := s.checkouts.Heard(e)
+	if e.Type == evidence.CheckoutChanged && e.CheckoutID == "" && e.RepoID == "" {
+		// A change no repository is named for may be a kept service list.
+		s.listsMu.Lock()
+		s.listsAt = time.Time{}
+		s.listsMu.Unlock()
+	}
 	if s.boardReads != nil {
 		s.boardReads.Forget(stale)
 	}

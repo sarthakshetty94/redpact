@@ -7,7 +7,7 @@ import (
 )
 
 var commandNames = []string{
-	"app", "connect", "context", "doctor", "env", "explore", "help", "open", "project",
+	"app", "base", "connect", "context", "doctor", "env", "explore", "help", "open", "project",
 	"release", "result", "schema", "serve", "setup", "status", "test", "update", "version",
 }
 

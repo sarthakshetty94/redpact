@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -93,6 +94,9 @@ type ScanResult struct {
 	// Candidates are test commands guessed from the build files. The agent
 	// confirms, changes or extends them before proposing.
 	Candidates []Test
+	// Compose names the Compose files at the root and in the folders right
+	// below it, relative to the root: what a service list can start from.
+	Compose []string
 }
 
 // Checked is one test of a check.
@@ -190,7 +194,7 @@ type recordTest struct {
 	ExitCode int           `json:"exitCode"`
 }
 
-// Scan guesses test commands from the build files.
+// Scan guesses test commands from the build files and finds Compose files.
 func (s Service) Scan(ctx context.Context, dir string) (ScanResult, error) {
 	root, err := s.root(ctx, dir)
 	if err != nil {
@@ -206,6 +210,13 @@ func (s Service) Scan(ctx context.Context, dir string) (ScanResult, error) {
 		return ScanResult{}, err
 	}
 	res.Candidates = Detect(snap)
+	for _, f := range snap.Folders {
+		for _, name := range composeNames {
+			if slices.Contains(f.Files, name) {
+				res.Compose = append(res.Compose, path.Join(f.Dir, name))
+			}
+		}
+	}
 	return res, nil
 }
 

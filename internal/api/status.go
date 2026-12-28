@@ -11,11 +11,12 @@ import (
 	"github.com/wo658/redpact/internal/runner"
 )
 
-// SessionServices lists the services a worktree's session keeps and starts
-// the stopped ones again; runner.SessionServices is one.
+// SessionServices lists the services a worktree's session keeps, starts
+// the stopped ones again and stops the running ones; runner.SessionServices is one.
 type SessionServices interface {
 	List(ctx context.Context, root string) (runner.KeptServices, error)
 	Start(ctx context.Context, root string) (runner.KeptServices, error)
+	Stop(ctx context.Context, root string) (runner.KeptServices, error)
 }
 
 // statusKnown is what the runtime keeps of a worktree for status.
@@ -135,32 +136,40 @@ func servicesView(kept runner.KeptServices) ServicesView {
 	return ServicesView{Services: kept.Running, StoppedServices: kept.Stopped}
 }
 
-// startServicesRefusals are the codes a start of a session's services
+// sessionRefusals are the codes a start or a stop of a session's services
 // answers with.
-var startServicesRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
+var sessionRefusals = refusals{other: http.StatusInternalServerError, codes: map[string]refusal{
 	string(runner.SessionBusy):         {http.StatusConflict},
 	string(runner.SessionEngineFailed): {http.StatusServiceUnavailable},
 	string(runner.SessionNotReady):     {},
+	string(runner.SessionNotStopped):   {},
 }}
 
-// startServices starts the services a person finds stopped, without a run.
-func (h *handler) startServices(w http.ResponseWriter, r *http.Request) {
-	c, ok := h.locatedAt(w, r)
-	if !ok {
-		return
+func sessionRefused(err error) (int, *Problem) {
+	return coded(sessionRefusals, err, func(e *runner.SessionError) (string, error) { return string(e.Code), e.Err })
+}
+
+// sessionServices starts or stops, as call does, the services of the
+// checkout the path names, without a run.
+func (h *handler) sessionServices(call func(SessionServices, context.Context, string) (runner.KeptServices, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, ok := h.locatedAt(w, r)
+		if !ok {
+			return
+		}
+		if h.Services == nil {
+			writeError(w, http.StatusServiceUnavailable, "internal", "this runtime cannot start or stop session services")
+			return
+		}
+		// It goes on in the runtime whether or not the client waits.
+		kept, err := call(h.Services, context.WithoutCancel(r.Context()), c.Path)
+		if err != nil {
+			status, problem := sessionRefused(err)
+			writeError(w, status, problem.Code, problem.Message)
+			return
+		}
+		writeJSON(w, http.StatusOK, servicesView(kept))
 	}
-	if h.Services == nil {
-		writeError(w, http.StatusServiceUnavailable, "internal", "this runtime cannot start session services")
-		return
-	}
-	// A start goes on in the runtime whether or not the client waits.
-	kept, err := h.Services.Start(context.WithoutCancel(r.Context()), c.Path)
-	if err != nil {
-		status, problem := coded(startServicesRefusals, err, func(e *runner.SessionError) (string, error) { return string(e.Code), e.Err })
-		writeError(w, status, problem.Code, problem.Message)
-		return
-	}
-	writeJSON(w, http.StatusOK, servicesView(kept))
 }
 
 func nonNil(s []string) []string {

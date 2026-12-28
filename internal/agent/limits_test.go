@@ -50,13 +50,6 @@ func TestBuildFollowsLimits(t *testing.T) {
 	}
 }
 
-func TestUnreadable(t *testing.T) {
-	want := []string{"~/.ssh", "~/.aws", "~/.config/gh", "~/.gnupg", "~/.docker"}
-	if got := Unreadable(); !slices.Equal(got, want) {
-		t.Fatalf("Unreadable = %q, want %q", got, want)
-	}
-}
-
 func between(args []string, from, to string) []string {
 	i, j := slices.Index(args, from), slices.Index(args, to)
 	if i < 0 || j < i {

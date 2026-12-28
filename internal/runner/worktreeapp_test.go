@@ -158,7 +158,8 @@ func TestWorktreeAppRunsTheWorktreesFiles(t *testing.T) {
 	}
 }
 
-// A run that uses the session keeps its services; the app stops all the same.
+// A run that uses the session keeps its services; the app stops all the same
+// and the caller learns why.
 func TestWorktreeAppStopLeavesARunItsServices(t *testing.T) {
 	tests := []struct {
 		name string
@@ -174,9 +175,12 @@ func TestWorktreeAppStopLeavesARunItsServices(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.use(sessionOf(apps))
-			got, err := apps.Stop(t.Context(), appWorktree)
-			if err != nil || got.State != checkout.BaseAppStateStopped {
-				t.Fatalf("Stop = %+v, %v", got, err)
+			var refused *SessionError
+			if _, err := apps.Stop(t.Context(), appWorktree); !errors.As(err, &refused) || refused.Code != SessionBusy {
+				t.Fatalf("Stop error = %v, want busy", err)
+			}
+			if got, err := apps.Get(t.Context(), appWorktree); err != nil || got.State != checkout.BaseAppStateStopped {
+				t.Errorf("Get = %+v, %v, want it stopped", got, err)
 			}
 			if left := f.engine.states(); !maps.Equal(left, map[string]string{"db1": "running"}) {
 				t.Errorf("containers = %v, want the service running alone", left)
@@ -241,8 +245,9 @@ func TestWorktreeAppStopWhileWaitingForARun(t *testing.T) {
 		t.Fatal(err)
 	}
 	within(t, "the stop", func() {
-		if got, err := apps.Stop(t.Context(), appWorktree); err != nil || got.State != checkout.BaseAppStateStopped {
-			t.Errorf("Stop = %+v, %v", got, err)
+		var refused *SessionError
+		if _, err := apps.Stop(t.Context(), appWorktree); !errors.As(err, &refused) || refused.Code != SessionBusy {
+			t.Errorf("Stop error = %v, want busy", err)
 		}
 	})
 	within(t, "the canceled start", background.Wait)

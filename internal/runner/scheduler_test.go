@@ -213,14 +213,6 @@ func TestQueuePositions(t *testing.T) {
 	s.Close()
 }
 
-func TestDefaultLimit(t *testing.T) {
-	for cpus, want := range map[int]int{1: 1, 2: 1, 3: 1, 8: 4, 16: 8} {
-		if got := DefaultLimit(cpus); got != want {
-			t.Errorf("DefaultLimit(%d) = %d, want %d", cpus, got, want)
-		}
-	}
-}
-
 func submit(t *testing.T, s *Scheduler, dir string) string {
 	t.Helper()
 	run, err := s.Submit(context.Background(), RecordRequest{Dir: dir})

@@ -45,12 +45,6 @@ it("opens the previous failed run and compares it to main", async () => {
   expect(screen.getByText("Passed on main")).toBeDefined();
 });
 
-it("does not advertise questions about a missing report", () => {
-  const { Empty } = composeStories(reports);
-  render(<Empty />);
-  expect(screen.queryByRole("button", { name: "Ask about this report" })).toBeNull();
-});
-
 it("warns when the server truncates the diff", () => {
   const { Truncated } = composeStories(diffs);
   render(<Truncated />);

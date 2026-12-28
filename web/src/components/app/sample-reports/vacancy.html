@@ -1,0 +1,160 @@
+<section class="r" lang="en">
+  <div>
+    <h2>Notifying 8 families takes <span data-value="after">16 ms</span> instead of <span data-value="before">104 ms</span></h2>
+    <p>
+      When a daycare opened seats, each notice waited for its own Kafka ack before the next one left. Now all notices leave together and the
+      request waits for one ack.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="trace"></div>
+    <label class="control">
+      <span>Families notified</span>
+      <input type="range" min="1" max="10" value="8" data-control="families" />
+      <output data-value="families">8</output>
+    </label>
+    <figcaption>
+      A typical request, the median of 24 replays. Solid bars are the critical path. Pale sends overlap it and add no time.
+    </figcaption>
+  </figure>
+  <div>
+    <h2>Each extra family used to add <span data-value="slope">12 ms</span></h2>
+    <p>
+      That was the producer’s 5 ms <code>linger</code> plus a broker round trip, paid once per notice. <code>flush()</code> skips the linger
+      and the batch pays for one round trip.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="growth"></div>
+    <figcaption>Lines are the median of 24 replays, shading reaches p95. Sample data, built from 24 broker acks.</figcaption>
+  </figure>
+  <div>
+    <h2>A failed ack can follow delivered notices</h2>
+    <p>
+      The request now learns of a failure after every notice has left, so a retry can repeat notices that arrived. Each keeps one ID, such
+      as <code>seat-for-7</code>, and consumers need to skip an ID they have seen. Join order holds, because a daycare’s notices share one
+      partition.
+    </p>
+  </div>
+  <p class="note">The status page also shows a family’s place in line, and its seat count refreshes as soon as seats open.</p>
+</section>
+<script>
+  {
+    /* kit */
+    /* notify */
+    const round = Math.round;
+    const ms = (value) => round(value) + " ms";
+
+    let families = 8;
+    const totals = () => [false, true].map((batched) => trace(families, batched).total);
+
+    const describeTrace = () => {
+      const [main, branch] = totals().map(ms);
+      return `Trace of one request that notifies ${families}. On main the Kafka sends run one after another and take ${main}. On this branch they overlap, wait for one ack and take ${branch}.`;
+    };
+    const drawTrace = figure("trace", 330, describeTrace, (width, height) => {
+      const left = 58;
+      const edge = width - 14;
+      // Fits ten families, so a bar's length means the same at every count.
+      const x = scale(136, left, edge);
+      const main = trace(families, false);
+      const branch = trace(families, true);
+      const floor = height - 22;
+      let out = [0, 40, 80, 120].map((t) => line(x(t), 24, x(t), floor) + text(x(t), height - 9, t ? t : "0 ms", "", "middle")).join("");
+
+      function panel(top, name, { spans, sends, total }, kind) {
+        const lanes = { MySQL: top + 46, Kafka: top + 64, Redis: top + 142 };
+        const step = 66 / Math.max(families, 6);
+        const y = (span) => (span.lane === "Kafka" ? lanes.Kafka + sends.indexOf(span) * step : lanes[span.lane]);
+        out += text(0, top + 8, name, "strong") + text(0, top + 28, "Request");
+        out += bar(x(0), x(total), top + 28, 4, kind);
+        // The total follows its bar, or sits above the end when the pane does.
+        const fits = x(total) + 56 < width;
+        out += text(x(total) + (fits ? 8 : 0), top + (fits ? 28 : 12), ms(total), "strong halo", fits ? "start" : "end");
+        for (const lane of new Set(spans.map((span) => span.lane))) {
+          out += text(0, lanes[lane], lane);
+        }
+        for (const span of spans) {
+          out += bar(x(span.start), x(span.end), y(span), Math.min(7, step - 2), kind + (span.critical ? "" : " pale"));
+        }
+        // Each step of the critical path leaves the end of the one before it.
+        const critical = spans.filter((span) => span.critical);
+        critical.slice(1).forEach((span, i) => {
+          const from = y(critical[i]);
+          out += path(
+            [
+              [x(critical[i].end) - 1, from],
+              [x(span.start) + 0.5, from],
+              [x(span.start) + 0.5, y(span)],
+            ],
+            "hand " + kind,
+          );
+        });
+      }
+      // The second panel starts where main, which has no Redis lane, ends.
+      const second = 146;
+      panel(0, "main", main, "ink");
+      out += text(x(main.sends[0].end) + 8, 48, `each send: ${linger} ms linger + ack`, "halo");
+      panel(second, "This branch", branch, "accent");
+      const done = x(branch.total) + 8;
+      out += text(done, second + 64 + 30, families === 1 ? "1 send, 1 ack" : `${families} sends, 1 ack`, "halo");
+      out += text(done, second + 142, "clears the cached count", "halo");
+      // What the branch saves, on the request's own row.
+      const from = x(branch.total) + 52;
+      const to = x(main.total);
+      if (to - from > 84) {
+        const y = second + 28;
+        const middle = (from + to) / 2;
+        out += line(from, y, middle - 36, y, "gap") + line(middle + 36, y, to, y, "gap") + line(to, y - 5, to, y + 5, "gap");
+        out += text(middle, y, ms(round(main.total) - round(branch.total)) + " less", "", "middle");
+      }
+      return out;
+    });
+
+    const counts = Array.from({ length: 10 }, (_, i) => i + 1);
+    const growth = [false, true].map((batched) => counts.map((n) => [0.5, 0.95].map((share) => quantile(replays(n, batched), share))));
+    const across = (width) => (n) => 34 + ((n - 1) / 9) * (width - 34 - 86);
+    const reading = () => growth.map((medians) => round(medians[families - 1][0]));
+    const describeGrowth = () => {
+      const [main, branch] = reading();
+      return `Median request time by families notified. Main climbs in a straight line and this branch stays nearly flat. At ${families} it is ${main} ms against ${branch} ms.`;
+    };
+    const drawGrowth = figure("growth", 244, describeGrowth, (width, height) => {
+      const x = across(width);
+      const y = scale(160, height - 40, 26);
+      let out = [0, 40, 80, 120, 160].map((t) => line(34, y(t), x(10), y(t)) + text(26, y(t), t, "", "end")).join("");
+      out += counts.map((n) => text(x(n), height - 27, n, n === families ? "strong" : "", "middle")).join("");
+      const [main, branch] = reading();
+      out += text(34, height - 8, "families notified") + text(0, 6, "median request, ms");
+      out += text(x(10), 6, `at ${families}: ${main} → ${branch} ms`, "strong", "end");
+      out += line(x(families), y(0), x(families), y(160), "cursor");
+      ["main", "This branch"].forEach((name, i) => {
+        const kind = i ? "accent" : "ink";
+        const curve = (part) => growth[i].map((values, n) => [x(n + 1), y(values[part])]);
+        out += path([...curve(0), ...curve(1).toReversed()], "spread " + kind) + path(curve(0), "curve " + kind);
+        const [median] = growth[i][families - 1];
+        out += dot(x(families), y(median), 4.5, "ring " + kind);
+        out += text(x(10) + 10, y(growth[i][9][0]), name, "strong");
+      });
+      return out;
+    });
+
+    const input = control("families", (count) => {
+      families = count;
+      state({ families });
+      drawTrace();
+      drawGrowth();
+    });
+    // The chart's own points move the same control.
+    const chart = document.querySelector('[data-figure="growth"]');
+    chart.addEventListener("pointerdown", (event) => {
+      const x = across(chart.clientWidth);
+      const at = event.clientX - chart.getBoundingClientRect().left;
+      input.value = round(1 + ((at - x(1)) / (x(10) - x(1))) * 9);
+      input.dispatchEvent(new Event("input"));
+    });
+
+    const [before, after] = totals().map(ms);
+    state({ before, after, slope: ms((growth[0][9][0] - growth[0][0][0]) / 9) });
+  }
+</script>

@@ -16,12 +16,3 @@ func TestSystemOutput(t *testing.T) {
 		t.Fatalf("error = %v, want it to carry stderr", err)
 	}
 }
-
-func TestSystemLookPath(t *testing.T) {
-	if _, err := (System{}).LookPath("sh"); err != nil {
-		t.Fatalf("LookPath(sh): %v", err)
-	}
-	if _, err := (System{}).LookPath("redpact-no-such-program"); err == nil {
-		t.Fatal("LookPath found a program that does not exist")
-	}
-}

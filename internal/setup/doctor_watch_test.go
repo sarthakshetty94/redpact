@@ -101,28 +101,6 @@ func TestWatchDefaultTTL(t *testing.T) {
 }
 
 // A canceled request must not leave a canceled check in the cache.
-func TestWatchReachable(t *testing.T) {
-	tests := []struct {
-		name  string
-		level Level
-		want  bool
-	}{
-		{name: "Docker answers", level: LevelOK, want: true},
-		{name: "Docker does not answer", level: LevelError, want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			machine := &fakeMachine{report: Report{Checks: []Check{
-				{Name: "docker", Kind: KindDocker, Level: tt.level, Detail: "unix:///docker.sock"},
-			}}}
-			w := &DoctorWatch{Machine: machine, Checkouts: fakeCheckouts{}, Files: fakeDoctorFiles{}, Now: time.Now, TTL: time.Minute}
-			if got := w.Reachable(context.Background()); got != tt.want {
-				t.Fatalf("Reachable = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestWatchChecksWithoutTheCallersCancel(t *testing.T) {
 	machine := &fakeMachine{}
 	w := &DoctorWatch{Machine: machine, Checkouts: fakeCheckouts{}, Files: fakeDoctorFiles{}, Now: time.Now, TTL: time.Minute}

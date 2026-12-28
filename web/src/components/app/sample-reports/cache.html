@@ -1,0 +1,188 @@
+<section class="r" lang="en">
+  <div>
+    <h2>Cached counts are now at most 60 seconds old</h2>
+    <p>
+      On main a cached count never expired, so a status page could show this morning’s waitlist all day. We replayed one busy hour of reads
+      and signups against different expiry times to choose one.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="replay"></div>
+    <label class="control">
+      <span>Expiry</span>
+      <input type="range" min="0" max="5" value="2" data-control="ttl" />
+      <output data-value="ttl">60 s</output>
+    </label>
+    <figcaption>The strips mark when the shown count was wrong. Sample data, one daycare from 18:00 to 19:00.</figcaption>
+  </figure>
+  <div>
+    <h2>60 seconds is the shortest expiry MySQL can afford</h2>
+    <p>
+      It keeps <span data-value="fresh">86%</span> of reads correct for <span data-value="load">20</span> count queries a second. Expiring
+      at 30 seconds would halve the wrong reads and double the queries, past the 25 a second we leave for them.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="tradeoff"></div>
+    <figcaption>Queries scale the replay to 1,200 daycares, all busy at once. A quieter hour costs less.</figcaption>
+  </figure>
+</section>
+<script>
+  {
+    /* kit */
+    // When the waitlist changed, in seconds, and how many were waiting then.
+    const changes = [
+      [0, 23],
+      [212, 24],
+      [431, 25],
+      [506, 26],
+      [874, 25],
+      [1130, 26],
+      [1297, 27],
+      [1342, 28],
+      [1743, 27],
+      [2015, 28],
+      [2261, 29],
+      [2590, 30],
+      [2718, 29],
+      [3104, 30],
+      [3367, 31],
+    ];
+    // Status page reads in each of the 60 minutes.
+    const reads = [
+      38, 41, 35, 44, 52, 47, 39, 58, 63, 49, 42, 46, 55, 51, 60, 48, 44, 57, 62, 66, 59, 53, 71, 68, 57, 49, 54, 61, 58, 73, 69, 64, 52,
+      47, 56, 62, 59, 51, 45, 58, 66, 61, 49, 43, 52, 57, 48, 41, 46, 54, 50, 44, 38, 47, 53, 49, 42, 36, 40, 37,
+    ];
+    const hour = 3600;
+    const daycares = 1200;
+    const budget = 25;
+    const expiries = [15, 30, 60, 120, 300, 600];
+    const waiting = (at) => changes.findLast(([time]) => time <= at)[1];
+
+    // Runs the hour's reads against a cache that forgets after ttl seconds.
+    function replay(ttl) {
+      const loads = [];
+      let wrong = 0;
+      reads.forEach((count, minute) => {
+        for (let i = 0; i < count; i++) {
+          const at = (minute + i / count) * 60;
+          if (!loads.length || at >= loads.at(-1)[0] + ttl) {
+            loads.push([at, waiting(at)]);
+          }
+          wrong += loads.at(-1)[1] === waiting(at) ? 0 : 1;
+        }
+      });
+      return { ttl, loads, wrong: (100 * wrong) / sum(reads), queries: (loads.length * daycares) / hour };
+    }
+    const results = expiries.map(replay);
+    let picked = 2;
+
+    const steps = (list, x, y) => [
+      ...list.flatMap(([at, value], i) =>
+        i
+          ? [
+              [x(at), y(list[i - 1][1])],
+              [x(at), y(value)],
+            ]
+          : [[x(at), y(value)]],
+      ),
+      [x(hour), y(list.at(-1)[1])],
+    ];
+    const share = ({ wrong }) => Math.round(wrong) + "% wrong";
+    const never = replay(Infinity);
+    const stuck = never.loads[0][1];
+    const real = changes.at(-1)[1];
+    const describeReplay = () =>
+      `Families waiting over one hour. By 19:00 main still shows ${stuck} when ${real} are waiting. Its reads are ${share(never)}, against ${share(results[picked])} with a ${expiries[picked]} second expiry.`;
+    const drawReplay = figure("replay", 306, describeReplay, (width, height) => {
+      const roomy = wide(width);
+      const left = 26;
+      const x = scale(hour, left, width - 76);
+      const floor = height - 84;
+      const rise = scale(12, floor, 26);
+      const y = (value) => rise(value - 21);
+      const { loads, ttl } = results[picked];
+      let out = text(0, 6, "families waiting");
+      out += [21, 25, 29, 33].map((t) => line(left, y(t), x(hour), y(t)) + text(left - 8, y(t), t, "", "end")).join("");
+      out += [0, 15, 30, 45, 60]
+        .filter((t) => roomy || t % 30 === 0)
+        .map((t) => text(x(t * 60), floor + 16, t ? (t === 60 ? "19:00" : "18:" + t) : "18:00", "", t ? "middle" : "start"))
+        .join("");
+      out += path(steps(never.loads, x, y), "curve ink") + path(steps(changes, x, y), "curve real");
+      out += path(steps(loads, x, y), "curve accent");
+      // The gap main had reached by the end of the hour.
+      const end = x(hour) + 6;
+      out += line(end, y(stuck), end, y(real), "truth") + line(end - 3, y(stuck), end + 3, y(stuck), "truth");
+      out += line(end - 3, y(real), end + 3, y(real), "truth");
+      const words = roomy ? `main still says ${stuck} when ${real} are waiting` : `main says ${stuck}, ${real} waiting`;
+      out += text(x(hour) - 8, y(stuck) - 14, words, "strong halo", "end");
+      const last = loads.at(-1)[1];
+      out += text(end + 10, y(real), "real") + text(end + 10, y(stuck), "main");
+      out += text(end + 10, last === real ? y(real) + 16 : y(last), "cached", "strong");
+
+      // One strip for each cache, filled while it shows a wrong count.
+      const strip = (at, name, list, kind) => {
+        out += line(left, at, x(hour), at, "track") + text(end + 10, at, name, kind === "accent" ? "strong" : "");
+        const times = [...new Set([...list, ...changes].map(([time]) => time)), hour].toSorted((a, b) => a - b);
+        let from;
+        for (const time of times) {
+          const wrong = time < hour && list.findLast(([loaded]) => loaded <= time)[1] !== waiting(time);
+          if (wrong) {
+            from ??= time;
+          } else if (from !== undefined) {
+            out += `<rect${attrs({ x: x(from), y: at - 5, width: x(time) - x(from), height: 10, class: kind })}/>`;
+            from = undefined;
+          }
+        }
+      };
+      out += text(
+        left,
+        floor + 42,
+        `wrong count shown: main ${Math.round(never.wrong)}% of reads, ${ttl} s ${Math.round(results[picked].wrong)}%`,
+      );
+      strip(floor + 60, "main", never.loads, "ink");
+      strip(floor + 78, ttl + " s", loads, "accent");
+      return out;
+    });
+
+    const reading = () => {
+      const { ttl, queries } = results[picked];
+      return `${ttl} s: ${share(results[picked])}, ${Math.round(queries)} queries/s`;
+    };
+    const describeTradeoff = () =>
+      `Wrong reads against MySQL queries per second for each expiry. Shorter expiry means fewer wrong reads and more queries, and 60 seconds is the last point inside the ${budget} queries/s budget. ${reading()}.`;
+    const drawTradeoff = figure("tradeoff", 268, describeTradeoff, (width, height) => {
+      const x = scale(80, 40, width - 34);
+      const y = scale(80, height - 42, 24);
+      let out = text(0, 6, "wrong reads");
+      out += [0, 20, 40, 60, 80].map((t) => line(40, y(t), x(80), y(t)) + text(32, y(t), t + "%", "", "end")).join("");
+      out += [0, 20, 40, 60, 80].map((t) => text(x(t), height - 28, t, "", "middle")).join("");
+      out += text(40, height - 8, "MySQL count queries per second");
+      out += line(x(budget), y(80), x(budget), y(0), "mark") + text(x(budget) + 8, y(80) + 8, `budget, ${budget} queries/s`, "halo");
+      out += path(
+        results.map(({ queries, wrong }) => [x(queries), y(wrong)]),
+        "curve ink",
+      );
+      results.forEach(({ ttl, queries, wrong }, i) => {
+        const chosen = i === picked;
+        out += dot(x(queries), y(wrong), chosen ? 6 : 4, "ring " + (chosen ? "accent" : "ink"));
+        // Labels go above the flat end of the curve, right of its steep end and
+        // below 60 s, clear of the line and the budget.
+        const [dx, dy, anchor] = i < 2 ? [0, -15, "middle"] : i > 2 ? [8, -8, "start"] : [-6, 14, "end"];
+        out += text(x(queries) + dx, y(wrong) + dy, ttl + " s", chosen ? "strong" : "", anchor);
+      });
+      out += text(x(budget) + 8, y(80) + 28, reading(), "strong halo");
+      return out;
+    });
+
+    const input = control("ttl", (index) => {
+      picked = index;
+      state({ ttl: expiries[picked] + " s" });
+      input.setAttribute("aria-valuetext", expiries[picked] + " seconds");
+      drawReplay();
+      drawTradeoff();
+    });
+    input.setAttribute("aria-valuetext", expiries[picked] + " seconds");
+    state({ fresh: Math.round(100 - results[2].wrong) + "%", load: Math.round(results[2].queries) });
+  }
+</script>

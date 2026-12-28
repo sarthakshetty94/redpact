@@ -88,13 +88,13 @@ New setup chooses an image from the build files and saves it when you leave
 service containers stay up after a run so a reviewer can use them; they
 stop after `idle` (10 minutes by default, 5 at the shortest) and start again
 on the next run. Redpact looks for idle containers every 5 minutes.
-To use stopped services without a run, press **Start** under Services on the
-worktree's Overview: they start with their data, and the page shows their new
-addresses, since the host ports can change. Click an address to open it: a
+To use stopped services without a run, press **Start** on the worktree's
+Overview, and **Stop** when you are done: they keep their data, and the page
+shows their new addresses, since the host ports can change. In a repository
+with an app, the same buttons start and stop
+[the app with its services](#the-worktree-app). Click an address to open it: a
 web service in the browser, and a MySQL, PostgreSQL, Redis or MongoDB port in
 the client your computer has for it.
-Where the repository declares an app, they start with [the worktree
-app](#the-worktree-app) instead.
 `keep: "run"` removes them when each run ends. `redpact release` removes a
 worktree's containers and volume early.
 
@@ -133,20 +133,20 @@ data with a `snapshot`. The redpact skill explains both.
 
 A repository with both `app` and `workspace` in its settings can also run
 its app from a worktree's own files, to try a change before it is merged.
-Press **Start** under **App** on the worktree's Overview. Redpact copies the
-files as they are, committed or not, into a container of the `workspace`
-image, builds and starts the app there and links to it. **Restart** takes the
-files as they are by then. **Source changed** next to the app's state means
-that the files changed after it was built; files Git ignores do not count.
-With `"rebuildOnCommit": true` in `app`, a commit in the worktree that changes
-its code rebuilds a running app by itself, and tries a failed one again. The
-app is down while it is built. Uncommitted edits only show the sign, and a
-stopped app stays stopped.
+Press **Start** under **App & services** on the worktree's Overview. Redpact
+starts the services the app uses, copies the files as they are, committed or
+not, into a container of the `workspace` image, builds and starts the app
+there and links to it. **Restart** takes the files as they are by then.
+**Source changed** next to the app means that the files changed after it was
+built; files Git ignores do not count. With `"rebuildOnCommit": true` in
+`app`, a commit in the worktree that changes its code rebuilds a running app
+by itself, and tries a failed one again. The app is down while it is built.
+Uncommitted edits only show the sign, and a stopped app stays stopped.
 
 The app shares the services the worktree's tests keep, with their data, and
-lives as they do. **Start** brings up the services it uses too, and **Stop**
-stops the worktree's services with it and keeps their data; services a test
-run is using stay up. A run that removes or replaces the services, as every
+lives as they do. **Stop** stops the app and all of the worktree's services,
+which keep their data; while a test run uses the services, only the app stops
+and the page says so. A run that removes or replaces the services, as every
 full run does, takes the app down with them, and it stays down until someone
 starts it again; an app that was being built for a commit then may still come
 back. Both stop an hour after the app was started or the worktree

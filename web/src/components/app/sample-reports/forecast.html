@@ -1,0 +1,252 @@
+<section class="r" lang="en">
+  <div>
+    <h2>The model is off by <span data-value="modelError">3.3 weeks</span>, the staff rule by <span data-value="paceError">5.7</span></h2>
+    <p>
+      Staff tell families to expect <span data-value="pace">1.78 weeks</span> per place in line. A linear model that also reads seat
+      turnover, the next term and siblings comes closer, tested on 40 families it had not seen.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="fit"></div>
+    <figcaption>
+      The band is within 4 weeks of the truth: <span data-value="modelNear">28 of 40</span> forecasts land in it, against
+      <span data-value="paceNear">18 of 40</span> for the staff rule. Sample data.
+    </figcaption>
+  </figure>
+  <div>
+    <h2>Past 26 weeks we show no number</h2>
+    <p>
+      Up to 26 weeks the model is off by <span data-value="shortError">2.0 weeks</span> on average, above that by
+      <span data-value="longError">6.0</span>. The biggest misses all run one way: <span data-value="far">4 of 13</span> families there
+      waited over 8 weeks longer than forecast. The status page tells them “more than 26 weeks” instead. The cut was chosen on these same 40
+      families, so check it again after the spring intake.
+    </p>
+  </div>
+  <div>
+    <h2><span data-value="driver">Its place in line</span> <span data-value="effect">takes 6.4 weeks off</span> this family’s wait</h2>
+    <p>
+      The model is a weighted sum, so each step is what that fact does to the average wait, rounded to 0.1. Solid steps add weeks, outlined
+      steps take them off. The same family is ringed above.
+    </p>
+  </div>
+  <figure>
+    <div data-figure="reasons"></div>
+    <label class="control">
+      <span>Family, by forecast</span>
+      <input type="range" min="1" max="40" value="12" data-control="family" />
+      <output data-value="family">12</output>
+    </label>
+  </figure>
+</section>
+<script>
+  {
+    /* kit */
+    // Held-out families: place in line, seats opened in 90 days, weeks to the
+    // next term, sibling enrolled, weeks they waited.
+    const held = [
+      [3, 9, 11, 1, 8],
+      [9, 12, 5, 1, 10],
+      [5, 10, 5, 0, 10],
+      [1, 3, 25, 1, 11],
+      [6, 7, 0, 0, 12],
+      [7, 10, 22, 1, 12],
+      [3, 7, 15, 0, 13],
+      [6, 6, 6, 0, 15],
+      [7, 3, 1, 0, 16],
+      [15, 11, 1, 1, 17],
+      [8, 3, 12, 1, 17],
+      [15, 12, 3, 0, 17],
+      [10, 5, 4, 0, 17],
+      [9, 4, 8, 1, 18],
+      [14, 10, 13, 0, 19],
+      [12, 10, 20, 0, 19],
+      [8, 5, 22, 0, 19],
+      [4, 3, 16, 0, 19],
+      [12, 2, 4, 1, 19],
+      [9, 11, 23, 0, 19],
+      [7, 3, 8, 0, 20],
+      [7, 9, 22, 0, 20],
+      [7, 4, 20, 0, 20],
+      [13, 2, 19, 1, 21],
+      [15, 8, 2, 0, 22],
+      [8, 4, 19, 0, 25],
+      [16, 7, 13, 1, 26],
+      [16, 9, 6, 0, 27],
+      [14, 2, 11, 0, 28],
+      [17, 6, 17, 0, 29],
+      [24, 7, 3, 1, 33],
+      [24, 10, 1, 0, 33],
+      [18, 2, 25, 1, 34],
+      [16, 3, 13, 0, 36],
+      [22, 4, 6, 1, 44],
+      [24, 5, 16, 1, 46],
+      [24, 3, 24, 0, 51],
+      [24, 3, 0, 0, 53],
+      [22, 3, 1, 0, 54],
+      [23, 2, 1, 0, 57],
+    ];
+    // weights.json of this branch, with each fact's average in the training set.
+    const intercept = 11.22;
+    const facts = [
+      { name: "Place in line", long: "Place in line", cause: "Its place in line", weight: 1.46, average: 12.38 },
+      { name: "Seats opened", long: "Seats opened, 90 days", cause: "Seat turnover", weight: -1.16, average: 7.02 },
+      { name: "Weeks to term", long: "Weeks to next term", cause: "The next term", weight: 0.29, average: 12.3 },
+      {
+        name: "Sibling",
+        long: "Sibling enrolled",
+        cause: "Sibling priority",
+        weight: -4.87,
+        average: 0.32,
+        say: (value) => (value ? "yes" : "no"),
+      },
+    ];
+    const pace = 1.78;
+    const limit = 26;
+    const near = 4;
+
+    const families = held
+      .map((row) => ({
+        row,
+        waited: row[4],
+        model: intercept + sum(facts.map(({ weight }, i) => weight * row[i])),
+        pace: pace * row[0],
+      }))
+      .toSorted((a, b) => a.model - b.model);
+    const error = (list, by) => mean(list.map((family) => Math.abs(family.waited - family[by])));
+    let picked = 11;
+
+    const effects = (family) => facts.map((fact, i) => fact.weight * (family.row[i] - fact.average));
+    const short = families.filter((family) => family.model <= limit);
+    const long = families.filter((family) => family.model > limit);
+
+    const top = 60;
+    const drawFit = figure(
+      "fit",
+      (width) => (wide(width) ? 348 : 584),
+      () =>
+        `Two scatter plots of forecast against actual weeks for ${families.length} families. The model's points sit closer to the diagonal than the staff rule's, except past ${limit} weeks. Ringed: forecast ${families[picked].model.toFixed(1)}, waited ${families[picked].waited}.`,
+      (width, height) => {
+        const roomy = wide(width);
+        const across = roomy ? (width - 28) / 2 : width;
+        const down = roomy ? height : height / 2 - 12;
+        return ["pace", "model"]
+          .map((by, i) => {
+            const ox = roomy ? i * (across + 28) : 0;
+            const oy = roomy ? 0 : i * (down + 24);
+            const x = scale(top, ox + 26, ox + across - 10);
+            const y = scale(top, oy + down - 40, oy + 40);
+            let out = text(ox, oy + 8, by === "pace" ? "Staff rule" : "This model", "strong");
+            out += text(
+              ox + across - 10,
+              oy + 8,
+              "off by " + error(families, by).toFixed(1) + " weeks",
+              by === "model" ? "strong" : "",
+              "end",
+            );
+            const band = [
+              [0, near],
+              [top - near, top],
+              [top, top],
+              [top, top - near],
+              [near, 0],
+              [0, 0],
+            ];
+            out += path(
+              band.map(([a, b]) => [x(a), y(b)]),
+              "band",
+            );
+            for (const t of [0, 20, 40, 60]) {
+              out += line(x(0), y(t), x(top), y(t)) + text(x(0) - 6, y(t), t, "", "end") + text(x(t), y(0) + 13, t, "", "middle");
+            }
+            out += line(x(0), y(0), x(top), y(top), "mark");
+            out += text(x(0) + 6, y(top) + 12, "weeks waited", "halo") + text(x(top), y(0) + 31, "weeks forecast", "", "end");
+            if (by === "model") {
+              out += line(x(limit), y(0), x(limit), y(top) + 24, "cut");
+              // Each on its own side of the line, where the band leaves room.
+              [
+                ["shown", short, -8, "end", y(top) + 34],
+                ["not shown", long, 8, "start", y(0) - 28],
+              ].forEach(([words, list, dx, anchor, at]) => {
+                out += text(x(limit) + dx, at, "off by " + error(list, "model").toFixed(1), "strong halo", anchor);
+                out += text(x(limit) + dx, at + 16, words, "halo", anchor);
+              });
+            }
+            for (const family of families) {
+              const hidden = by === "model" && family.model > limit;
+              out += dot(x(family[by]), y(family.waited), 3.5, by === "pace" ? "ink point" : hidden ? "hollow" : "accent point");
+            }
+            const family = families[picked];
+            return out + dot(x(family[by]), y(family.waited), 8, "picked");
+          })
+          .join("");
+      },
+    );
+
+    const signed = (value) => (value < 0 ? "−" : "+") + Math.abs(value).toFixed(1);
+    const describeReasons = () => {
+      const family = families[picked];
+      const steps = effects(family).map((weeks, i) => `${facts[i].long} ${signed(weeks)}`);
+      return `From the average wait to one family's forecast of ${family.model.toFixed(1)} weeks: ${steps.join(", ")}. It waited ${family.waited}.`;
+    };
+    const drawReasons = figure("reasons", 232, describeReasons, (width, height) => {
+      const family = families[picked];
+      const roomy = wide(width);
+      const left = roomy ? 176 : 124;
+      const x = scale(top, left, width - 14);
+      const row = 30;
+      const floor = height - 24;
+      let out = [0, 20, 40, 60].map((t) => line(x(t), 0, x(t), floor) + text(x(t), height - 9, t ? t : "0 weeks", "", "middle")).join("");
+      const average = intercept + sum(facts.map((fact) => fact.weight * fact.average));
+      const end = (value) => Math.max(x(0), x(value));
+      out += text(0, 14, "Average family") + bar(x(0), x(average), 14, 8, "ink") + text(x(average) + 8, 14, average.toFixed(1), "halo");
+      let at = average;
+      facts.forEach((fact, i) => {
+        const y = 14 + (i + 1) * row;
+        const value = family.row[i];
+        const adds = effects(family)[i];
+        const [low, high] = [at, at + adds].toSorted((a, b) => a - b);
+        out += line(end(at), y - row + 4, end(at), y + 4, "hand ink");
+        out += text(0, y, `${roomy ? fact.long : fact.name} <tspan class="strong">${fact.say ? fact.say(value) : value}</tspan>`);
+        out += bar(x(low), x(high), y, 8, adds < 0 ? "accent less" : "accent") + text(x(high) + 8, y, signed(adds), "halo");
+        at += adds;
+      });
+      const y = 14 + 5 * row;
+      out += line(end(at), y - row + 4, end(at), y + 4, "hand ink");
+      out += text(0, y, "Forecast", "strong") + bar(x(0), x(at), y, 8, "ink");
+      // The truth sits on the forecast's row, with its words below the bar.
+      out += line(x(family.waited), y - 9, x(family.waited), y + 14, "truth");
+      out += text(x(Math.max(at, family.waited)) + 8, y, at.toFixed(1), "strong halo");
+      out += at > limit ? text(0, y + 22, `shown as over ${limit}`) : "";
+      out += text(x(family.waited), y + 22, "waited " + family.waited, "halo", "middle");
+      return out;
+    });
+
+    // The fact that moves the picked family's forecast most, in words.
+    function driver() {
+      const list = effects(families[picked]);
+      const largest = list.toSorted((a, b) => Math.abs(b) - Math.abs(a))[0];
+      const size = Math.abs(largest).toFixed(1) + " weeks";
+      return { driver: facts[list.indexOf(largest)].cause, effect: largest < 0 ? `takes ${size} off` : `adds ${size} to` };
+    }
+    control("family", (number) => {
+      picked = number - 1;
+      state({ family: number, ...driver() });
+      drawFit();
+      drawReasons();
+    });
+
+    const weeks = (value) => value.toFixed(1) + " weeks";
+    const within = (by) => families.filter((family) => Math.abs(family.waited - family[by]) <= near).length + " of " + families.length;
+    state({
+      pace: pace + " weeks",
+      modelError: weeks(error(families, "model")),
+      paceError: error(families, "pace").toFixed(1),
+      modelNear: within("model"),
+      paceNear: within("pace"),
+      shortError: weeks(error(short, "model")),
+      longError: error(long, "model").toFixed(1),
+      far: long.filter((family) => family.waited - family.model > 8).length + " of " + long.length,
+      ...driver(),
+    });
+  }
+</script>

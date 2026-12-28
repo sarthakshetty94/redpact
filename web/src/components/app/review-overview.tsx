@@ -49,6 +49,8 @@ const statusIcons: Record<string, typeof CircleCheck> = {
   Stale: Clock3,
 };
 
+type Verb = "start" | "stop";
+
 type Session = Pick<StatusAnswer, "services" | "stoppedServices" | "warning">;
 
 type ReportView = Pick<View, "summary" | "version"> &
@@ -70,9 +72,8 @@ export function ReviewOverview({
   loading,
   failed,
   session,
-  onStartServices,
   app,
-  onApp,
+  onPower,
 }: {
   projectId?: string;
   revision?: number;
@@ -91,12 +92,10 @@ export function ReviewOverview({
   failed?: boolean;
   /** session is the worktree's status, read for the services its session keeps. */
   session?: Session;
-  /** onStartServices starts the stopped services and has the status read again; services of a declared app start with it instead. */
-  onStartServices?: () => Promise<unknown>;
   /** app is the repository's app run from this worktree's files. */
   app?: WorktreeApp;
-  /** onApp starts or stops the app and has it read again; starting a running one takes the files as they are now. */
-  onApp?: (verb: "start" | "stop") => Promise<unknown>;
+  /** onPower starts or stops the app with its services, or the services alone without an app, and has both read again; starting a running app takes the files as they are now. */
+  onPower?: (verb: Verb) => Promise<unknown>;
 }) {
   const [version, setVersion] = useState(selectedVersion);
   const older = view?.versions?.find((item) => item.version === version && item.version < view.version);
@@ -104,7 +103,6 @@ export function ReviewOverview({
   const subject = title || tree.title || label(tree);
   const prefix = /^(feat|fix|chore|docs|refactor|test|perf|build|ci|style|revert)(?=[: /(])/.exec(subject)?.[0];
   const StatusIcon = statusIcons[statusLabel ?? ""] ?? CircleDashed;
-  const services = session && <SessionServices session={session} onStart={app?.declared ? undefined : onStartServices} />;
   return (
     <section
       aria-label="Work report"
@@ -249,19 +247,13 @@ export function ReviewOverview({
             {statusLabel ?? "No verdict"}
           </span>
         </section>
-        {app?.declared && (
-          <>
-            <AppSection app={app} onApp={onApp} />
-            {services}
-          </>
-        )}
+        <RunningParts app={app?.declared ? app : undefined} session={session} onPower={onPower} />
         {read && projectId && <TestApps read={read} projectId={projectId} checkoutId={tree.checkoutId} revision={revision ?? 0} />}
         <button onClick={() => open("Tests")} className="flex w-full items-center gap-2 rounded-md text-sm font-medium hover:text-primary">
           <FlaskConical className="size-4 text-muted-foreground" />
           View tests<span className="ml-auto tabular-nums text-muted-foreground">{tests}</span>
           <ArrowUpRight className="size-3.5 text-muted-foreground" />
         </button>
-        {!app?.declared && services}
         {view?.state === "merged" && !tree.files?.length && view.facts.files.changed > 0 ? (
           <section>
             <h2 className="mb-2 font-medium text-muted-foreground">Files changed</h2>
@@ -278,10 +270,17 @@ export function ReviewOverview({
     </section>
   );
 }
-const startErrors: Record<string, string> = {
-  busy: "This worktree is in use. Try again in a moment.",
-  docker_unavailable: "Docker isn’t reachable.",
-};
+// powerError says why a start or a stop failed. A refused stop has stopped
+// the app all the same.
+function powerError(verb: Verb, code: string) {
+  if (code === "docker_unavailable") {
+    return "Docker isn’t reachable.";
+  }
+  if (code === "busy") {
+    return verb === "stop" ? "The services are in use, so they keep running." : "This worktree is in use. Try again in a moment.";
+  }
+  return "Couldn’t " + verb + " everything.";
+}
 
 // A browser cannot show these; their links open the app this machine has for
 // them, such as a database client. Any other port is taken for a web server.
@@ -324,75 +323,94 @@ function ServiceAddress({ port, address }: { port: number; address: string }) {
   );
 }
 
-// SessionServices lists the services the worktree's session keeps: a
-// running one with each container port and the address it is published at,
-// and the stopped ones, which one button starts again. Without onStart they
-// start and stop with the worktree's app.
-function SessionServices({ session, onStart }: { session: Session; onStart?: () => Promise<unknown> }) {
-  const [starting, setStarting] = useState(false);
-  // The status read before a start ended still says stopped, so the start
-  // stays pending until the next one.
-  const [outdated, setOutdated] = useState<Session>();
+// RunningParts turns what a person needs to try the change on and off as
+// one: the app and the services the worktree's session keeps. Restart is the
+// app's alone, since only its files change. Without an app it is the
+// services alone.
+function RunningParts({ app, session, onPower }: { app?: WorktreeApp; session?: Session; onPower?: (verb: Verb) => Promise<unknown> }) {
+  const [asked, setAsked] = useState<Verb>();
+  // What was read before the answer still shows the old state, so the verb
+  // stays pending until the next read.
+  const [outdated, setOutdated] = useState<WorktreeApp | Session>();
   const [error, setError] = useState("");
-  const latest = useRef(session);
+  const shown = app ?? session;
+  const latest = useRef(shown);
   useEffect(() => {
-    latest.current = session;
-  }, [session]);
-  const running = session.services ?? {};
-  const stopped = session.stoppedServices ?? [];
+    latest.current = shown;
+  }, [shown]);
+  if (!shown) {
+    return null;
+  }
+  const running = session?.services ?? {};
+  const stopped = session?.stoppedServices ?? [];
   const names = [...Object.keys(running), ...stopped].toSorted((a, b) => a.localeCompare(b));
-  const pending = starting || outdated === session;
-  async function start() {
-    setStarting(true);
+  const appOn = app?.state === "running" || app?.state === "starting";
+  const pending = asked && (outdated === undefined || outdated === shown) ? asked : undefined;
+  const canStart = app ? !appOn : !!stopped.length;
+  const canStop = appOn || !!Object.keys(running).length;
+  async function ask(verb: Verb) {
+    setAsked(verb);
+    setOutdated(undefined);
     setError("");
     try {
-      await onStart?.();
+      await onPower?.(verb);
       setOutdated(latest.current);
     } catch (e) {
-      setError(startErrors[errorCode(e)] ?? "Couldn’t start every service.");
-    } finally {
-      setStarting(false);
+      setAsked(undefined);
+      setError(powerError(verb, errorCode(e)));
     }
   }
+  const name = app ? "App & services" : "Services";
   return (
-    <section aria-label="Services">
-      <div className="mb-2 flex h-6 items-center justify-between gap-2">
-        <h2 className="font-medium text-muted-foreground">Services</h2>
-        {!!stopped.length && onStart && (
-          <Button variant="outline" size="xs" disabled={pending} onClick={() => void start()}>
-            {pending && <Spinner aria-hidden="true" />}
-            {pending ? "Starting…" : "Start"}
+    <section aria-label={name}>
+      <div className="mb-2 flex h-6 items-center gap-1">
+        <h2 className="mr-auto font-medium text-muted-foreground">{name}</h2>
+        {onPower && app?.state === "running" && (
+          <Button variant="ghost" size="xs" disabled={!!pending} onClick={() => void ask("start")}>
+            Restart
+          </Button>
+        )}
+        {onPower && canStart && (
+          <Button variant="outline" size="xs" disabled={!!pending} onClick={() => void ask("start")}>
+            {pending === "start" && <Spinner aria-hidden="true" />}
+            {pending === "start" ? "Starting…" : "Start"}
+          </Button>
+        )}
+        {onPower && canStop && (
+          <Button variant="outline" size="xs" disabled={!!pending} onClick={() => void ask("stop")}>
+            {pending === "stop" && <Spinner aria-hidden="true" />}
+            {pending === "stop" ? "Stopping…" : "Stop"}
           </Button>
         )}
       </div>
-      {session.warning ? (
-        <p className="text-xs text-muted-foreground">Couldn’t list services.</p>
-      ) : !names.length ? (
-        <p className="text-xs text-muted-foreground">None running</p>
+      <ul className="flex flex-col gap-2 text-xs">
+        {app && <AppRow app={app} />}
+        {names.map((service) =>
+          running[service] ? (
+            <li key={service} className="flex flex-col gap-0.5">
+              <span className="flex items-center gap-1.5 font-medium">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+                {service}
+              </span>
+              {Object.entries(running[service])
+                .toSorted(([a], [b]) => Number(a) - Number(b))
+                .map(([port, address]) => (
+                  <ServiceAddress key={port} port={Number(port)} address={address} />
+                ))}
+            </li>
+          ) : (
+            <li key={service} className="flex items-center gap-1.5 text-muted-foreground">
+              <span aria-hidden="true" className="size-1.5 rounded-full border border-current" />
+              <span className="font-medium">{service}</span>
+              <span className="ml-auto">Stopped</span>
+            </li>
+          ),
+        )}
+      </ul>
+      {session?.warning ? (
+        <p className="mt-2 text-xs text-muted-foreground">Couldn’t list services.</p>
       ) : (
-        <ul className="flex flex-col gap-2 text-xs">
-          {names.map((name) =>
-            running[name] ? (
-              <li key={name} className="flex flex-col gap-0.5">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
-                  {name}
-                </span>
-                {Object.entries(running[name])
-                  .toSorted(([a], [b]) => Number(a) - Number(b))
-                  .map(([port, address]) => (
-                    <ServiceAddress key={port} port={Number(port)} address={address} />
-                  ))}
-              </li>
-            ) : (
-              <li key={name} className="flex items-center gap-1.5 text-muted-foreground">
-                <span aria-hidden="true" className="size-1.5 rounded-full border border-current" />
-                <span className="font-medium">{name}</span>
-                <span className="ml-auto">Stopped</span>
-              </li>
-            ),
-          )}
-        </ul>
+        !app && !names.length && <p className="text-xs text-muted-foreground">None running</p>
       )}
       {error && (
         <p role="alert" className="mt-2 text-xs text-destructive">
@@ -402,6 +420,44 @@ function SessionServices({ session, onStart }: { session: Session; onStart?: () 
     </section>
   );
 }
+
+const appStates = { starting: "Starting", running: "Running", failed: "Failed", stopped: "Stopped" };
+
+// AppRow is the app run from the worktree's files, with a link to it.
+function AppRow({ app }: { app: WorktreeApp }) {
+  const running = app.state === "running";
+  return (
+    <li className="flex flex-col gap-0.5">
+      <span className={"flex items-center gap-1.5 " + (running ? "" : "text-muted-foreground")}>
+        {app.state === "starting" ? (
+          <Spinner aria-hidden="true" className="size-3" />
+        ) : (
+          <span aria-hidden="true" className={"size-1.5 rounded-full " + (running ? "bg-success" : "border border-current")} />
+        )}
+        <span className="font-medium">App</span>
+        {!running && <span className="ml-auto">{appStates[app.state]}</span>}
+        {running && app.sourceChanged && (
+          <Badge variant="secondary" className="ml-auto" title="The files changed after this app was built. Restart it to run them.">
+            Source changed
+          </Badge>
+        )}
+      </span>
+      {app.url && (
+        <a
+          className="ml-3 inline-flex h-5 items-center gap-1 self-start font-mono text-primary hover:underline"
+          href={localUrl(app.url)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {app.url.replace("http://", "")}
+          <ArrowUpRight className="size-3.5" />
+        </a>
+      )}
+      {app.detail && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-destructive">{app.detail}</pre>}
+    </li>
+  );
+}
+
 // Use the shortest unique suffix, so index files remain distinguishable in a narrow pane.
 function fileLabels(files: Tree["files"]) {
   const counts = new Map<string, number>();
@@ -520,83 +576,6 @@ function Report({
         </div>
       )}
     </article>
-  );
-}
-
-const appStates = { starting: "Starting", running: "Running", failed: "Failed", stopped: "Stopped" };
-
-// AppSection starts the app from the worktree's files, and its services with
-// it, and links to it.
-function AppSection({ app, onApp }: { app: WorktreeApp; onApp?: (verb: "start" | "stop") => Promise<unknown> }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
-  const on = app.state === "running" || app.state === "starting";
-  async function ask(verb: "start" | "stop") {
-    setPending(true);
-    setError(false);
-    try {
-      await onApp?.(verb);
-    } catch {
-      setError(true);
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <section aria-label="App">
-      <div className="mb-2 flex h-6 items-center gap-1">
-        <h2 className="mr-auto font-medium text-muted-foreground">App</h2>
-        {onApp && app.state === "running" && (
-          <Button variant="ghost" size="xs" disabled={pending} onClick={() => void ask("start")}>
-            Restart
-          </Button>
-        )}
-        {onApp && app.state === "failed" && (
-          // An app that exited leaves its services running.
-          <Button variant="ghost" size="xs" disabled={pending} onClick={() => void ask("stop")}>
-            Stop
-          </Button>
-        )}
-        {onApp && (
-          <Button variant="outline" size="xs" disabled={pending} onClick={() => void ask(on ? "stop" : "start")}>
-            {on ? "Stop" : "Start"}
-          </Button>
-        )}
-      </div>
-      <p className="flex items-center gap-1.5 text-xs">
-        {app.state === "starting" ? (
-          <Spinner aria-hidden="true" className="size-3" />
-        ) : (
-          <span
-            aria-hidden="true"
-            className={"size-1.5 rounded-full " + (app.state === "running" ? "bg-success" : "border border-current text-muted-foreground")}
-          />
-        )}
-        <span className={app.state === "running" ? "font-medium" : "text-muted-foreground"}>{appStates[app.state]}</span>
-        {app.state === "running" && app.sourceChanged && (
-          <Badge variant="secondary" className="ml-auto" title="The files changed after this app was built. Restart it to run them.">
-            Source changed
-          </Badge>
-        )}
-      </p>
-      {app.url && (
-        <a
-          className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
-          href={localUrl(app.url)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {app.url.replace("http://", "")}
-          <ArrowUpRight className="size-3.5" />
-        </a>
-      )}
-      {app.detail && <pre className="mt-2 max-h-40 overflow-auto text-xs whitespace-pre-wrap text-destructive">{app.detail}</pre>}
-      {error && (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          Couldn’t reach the runtime.
-        </p>
-      )}
-    </section>
   );
 }
 

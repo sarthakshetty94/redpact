@@ -16,8 +16,8 @@ import (
 	"github.com/wo658/redpact/internal/store"
 )
 
-// TestSessionServicesRestart stops a real service as stopping the app does
-// and starts it again, wired the way the binary wires it.
+// TestSessionServicesRestart stops a real service and starts it again with
+// its data, wired the way the binary wires it.
 func TestSessionServicesRestart(t *testing.T) {
 	const img = "redis:7-alpine"
 	if testing.Short() {
@@ -65,10 +65,7 @@ func TestSessionServicesRestart(t *testing.T) {
 	if code, err := engine.Exec(ctx, id, []string{"redis-cli", "set", "kept", "yes"}); code != 0 || err != nil {
 		t.Fatalf("write data: %d, %v", code, err)
 	}
-	if err := sessions.Stop(ctx, root); err != nil {
-		t.Fatal(err)
-	}
-	got, err := sessions.List(ctx, root)
+	got, err := sessions.Stop(ctx, root)
 	if err != nil || len(got.Running) != 0 || !slices.Equal(got.Stopped, []string{"redis"}) {
 		t.Fatalf("after the stop: %+v, %v", got, err)
 	}

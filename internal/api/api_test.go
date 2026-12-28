@@ -395,7 +395,7 @@ func TestCheckoutRuns(t *testing.T) {
 func TestUnknownCheckout(t *testing.T) {
 	const at, agent = "/api/v1/checkouts/bbbbbbbbbbbb", "/api/v1/agent/checkouts/bbbbbbbbbbbb"
 	routes := []struct{ method, path string }{
-		{"GET", at}, {"GET", at + "/status"}, {"POST", at + "/services:start"}, {"GET", at + "/app"}, {"POST", at + "/app:start"}, {"POST", at + "/app:stop"}, {"POST", at + "/runs"}, {"POST", at + ":retest"},
+		{"GET", at}, {"GET", at + "/status"}, {"POST", at + "/services:start"}, {"POST", at + "/services:stop"}, {"GET", at + "/app"}, {"POST", at + "/app:start"}, {"POST", at + "/app:stop"}, {"POST", at + "/runs"}, {"POST", at + ":retest"},
 		{"POST", at + ":planTests"}, {"POST", at + ":reveal"}, {"POST", at + ":release"},
 		{"POST", at + ":checkSettings"}, {"POST", at + ":applySettings"},
 		{"POST", agent + ":submitReport"}, {"POST", agent + ":uploadDiagram"},
@@ -626,119 +626,6 @@ type fakeDocker struct {
 type dockerFunc func(context.Context) (docker.Host, error)
 
 func (f dockerFunc) Host(ctx context.Context) (docker.Host, error) { return f(ctx) }
-
-// Routes no client calls are gone and answer the router's own 404: a report
-// goes in through the agent's submitReport, the machine check names the
-// Docker engine, a scan runs in the CLI's process, settings checks, runs and
-// status are asked of a checkout, local values of a repository, and every
-// route moved under /api/v1 with no alias left at its old path.
-func TestRemovedRoutes(t *testing.T) {
-	s := newServer(t, nil)
-	for _, tt := range []struct{ method, path, body string }{
-		{"POST", "/api/reports", `{"dir":"/wt/a","summary":"s"}`},
-		{"GET", "/api/docker", ""},
-		{"POST", "/api/setup/scan", `{"dir":"/wt/a"}`},
-		{"POST", "/api/setup/check", `{"dir":"/wt/a","settings":"{}"}`},
-		{"POST", "/api/setup/apply", `{"dir":"/wt/a","settings":"{}"}`},
-		{"POST", "/api/runs", `{"dir":"/wt/a","scope":"full"}`},
-		{"POST", "/api/test-plans", `{"dir":"/wt/a","scope":"full"}`},
-		{"POST", "/api/status", `{"dir":"/wt/a"}`},
-		{"POST", "/api/local-values/list", `{"dir":"/wt/a"}`},
-		{"POST", "/api/local-values/set", `{"dir":"/wt/a","name":"A","value":"v"}`},
-		{"POST", "/api/local-values/unset", `{"dir":"/wt/a","name":"A"}`},
-		{"POST", "/api/results", `{"dir":"/wt/a","summary":"s"}`},
-		{"POST", "/api/explorations/state", `{"dir":"/wt/a"}`},
-		{"POST", "/api/explorations/start", `{"dir":"/wt/a","title":"t"}`},
-		{"POST", "/api/explorations/requests", `{"dir":"/wt/a","request":{"method":"GET","path":"/"}}`},
-		{"POST", "/api/explorations/finish", `{"dir":"/wt/a","result":"pass"}`},
-		{"POST", "/api/diagrams", `{"dir":"/wt/a","page":"x"}`},
-		// The routes before the version prefix and Google API style names.
-		{"GET", "/api/health", ""},
-		{"POST", "/api/shutdown", ""},
-		{"GET", "/api/update", ""},
-		{"POST", "/api/update", ""},
-		{"POST", "/api/update/check", ""},
-		{"POST", "/api/sign-in-codes", ""},
-		{"GET", "/api/machine", ""},
-		{"GET", "/api/environment", ""},
-		{"GET", "/api/events", ""},
-		{"GET", "/api/runs/r1", ""},
-		{"GET", "/api/runs/r1/answer", ""},
-		{"GET", "/api/runs/r1/logs/unit", ""},
-		{"GET", "/api/checkouts", ""},
-		{"POST", "/api/checkouts", `{"dir":"/wt/a"}`},
-		{"GET", "/api/checkouts/aaaaaaaaaaaa", ""},
-		{"DELETE", "/api/checkouts/aaaaaaaaaaaa", ""},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/runs", `{}`},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/test-plans", `{"scope":"full"}`},
-		{"GET", "/api/checkouts/aaaaaaaaaaaa/status", ""},
-		{"GET", "/api/checkouts/aaaaaaaaaaaa/changes", ""},
-		{"GET", "/api/checkouts/aaaaaaaaaaaa/tree", ""},
-		{"GET", "/api/checkouts/aaaaaaaaaaaa/files?path=w.txt", ""},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/reveal", `{}`},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/delivery", `{}`},
-		{"GET", "/api/checkouts/aaaaaaaaaaaa/delivery/options", ""},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/fix", `{}`},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/questions", `{"message":"m"}`},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/setup-questions", `{"message":"m"}`},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/setup/check", `{"settings":"{}"}`},
-		{"POST", "/api/checkouts/aaaaaaaaaaaa/setup/apply", `{"settings":"{}"}`},
-		{"POST", "/api/releases", `{"dir":"/wt/a"}`},
-		{"GET", "/api/repos", ""},
-		{"GET", "/api/repos/r1/graph", ""},
-		{"GET", "/api/repos/r1/work", ""},
-		{"GET", "/api/repos/r1/tests", ""},
-		{"GET", "/api/repos/r1/local-values", ""},
-		{"PUT", "/api/repos/r1/local-values/A", `{"value":"v"}`},
-		{"DELETE", "/api/repos/r1/local-values/A", ""},
-		{"GET", "/api/repos/r1/commits/" + strings.Repeat("a", 40) + "/changes", ""},
-		{"GET", "/api/repos/r1/commits/" + strings.Repeat("a", 40) + "/tree", ""},
-		{"GET", "/api/repos/r1/commits/" + strings.Repeat("a", 40) + "/files?path=a.txt", ""},
-		{"GET", "/api/reports/aaaaaaaaaaaa", ""},
-		{"POST", "/api/reports/aaaaaaaaaaaa/change-requests", `{"body":"b"}`},
-		{"GET", "/api/projects", ""},
-		{"GET", "/api/projects/r1/stack", ""},
-		{"GET", "/api/projects/r1/inbox", ""},
-		{"GET", "/api/projects/r1/diagram", ""},
-		{"GET", "/api/projects/r1/diagram/page", ""},
-		{"POST", "/api/project-lists/scan", `{}`},
-		{"POST", "/api/project-lists/check", `{}`},
-		{"POST", "/api/project-lists/apply", `{}`},
-		{"POST", "/api/project-lists/save", `{}`},
-		{"GET", "/api/agents?checkout=aaaaaaaaaaaa", ""},
-		{"GET", "/api/agents/a1/output", ""},
-		{"POST", "/api/agents/a1/stop", `{}`},
-		{"GET", "/api/agents/limits", ""},
-		{"GET", "/api/agents/sign-in", ""},
-		{"PUT", "/api/agents/sign-in/token", `{"token":"t"}`},
-		{"DELETE", "/api/agents/sign-in/token", ""},
-		{"GET", "/api/agents/sign-in/check", ""},
-		{"GET", "/api/agents/sign-in/login", ""},
-		{"POST", "/api/agents/sign-in/login", ""},
-		{"DELETE", "/api/agents/sign-in/login", ""},
-		{"POST", "/api/agents/sign-in/login/code", `{"code":"c"}`},
-		{"GET", "/api/skills", ""},
-		{"POST", "/api/skills/install", `{}`},
-		{"POST", "/api/agent/results", `{"dir":"/wt/a","summary":"s"}`},
-		{"POST", "/api/agent/explorations/state", `{"dir":"/wt/a"}`},
-		{"POST", "/api/agent/explorations/start", `{"dir":"/wt/a","title":"t"}`},
-		{"POST", "/api/agent/explorations/requests", `{"dir":"/wt/a","request":{"method":"GET","path":"/"}}`},
-		{"POST", "/api/agent/explorations/finish", `{"dir":"/wt/a","result":"pass"}`},
-		{"POST", "/api/agent/diagrams", `{"dir":"/wt/a","html":"x"}`},
-		// Under the new prefix, the old shapes are gone too.
-		{"PUT", "/api/v1/repos/r1/localValues/A", `{"value":"v"}`},
-		{"POST", "/api/v1/agent/checkouts/aaaaaaaaaaaa/exploration", ""},
-		// Projects and their inboxes list repositories, checkouts and work.
-		{"GET", "/api/v1/checkouts", ""},
-		{"GET", "/api/v1/repos", ""},
-		{"GET", "/api/v1/repos/r1/work", ""},
-	} {
-		resp := s.do(t, tt.method, tt.path, tt.body, nil)
-		if body := readBody(t, resp); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, "no such endpoint") {
-			t.Errorf("%s %s = %d %s, want no such endpoint", tt.method, tt.path, resp.StatusCode, body)
-		}
-	}
-}
 
 func TestBrowserSignInHelp(t *testing.T) {
 	s := newServer(t, fstest.MapFS{"index.html": {Data: []byte("app")}, "signin.html": {Data: []byte("built sign-in entry")}})

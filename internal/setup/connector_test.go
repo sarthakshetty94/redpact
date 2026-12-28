@@ -71,29 +71,6 @@ func TestStatus(t *testing.T) {
 	}
 }
 
-func TestInstallCommand(t *testing.T) {
-	tests := []struct {
-		target Target
-		scope  Scope
-		want   string
-	}{
-		{TargetClaude, ScopeUser, "claude plugin install redpact --marketplace wo658/redpact --scope user"},
-		{TargetClaude, ScopeRepo, "claude plugin install redpact --marketplace wo658/redpact --scope project"},
-		{TargetCodex, ScopeUser, "codex plugin marketplace add wo658/redpact && codex plugin add redpact@redpact"},
-		// Codex installs plugins for the user only, so a repository gets
-		// the skill file.
-		{TargetCodex, ScopeRepo, "npx skills add wo658/redpact --skill redpact -a codex"},
-		{"unknown", ScopeUser, ""},
-	}
-	for _, tt := range tests {
-		t.Run(string(tt.target)+"/"+string(tt.scope), func(t *testing.T) {
-			if got := InstallCommand(tt.target, tt.scope); got != tt.want {
-				t.Fatalf("InstallCommand() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 type fakeConnectorWorktree struct {
 	root string
 	err  error

@@ -12,6 +12,10 @@ export async function readApi(path: string, signal: AbortSignal) {
 
 // imageUrl is where the runtime serves a picture of a repository.
 export function imageUrl(repoId: string, blob: string) {
+  // Sample data has no runtime to ask, so its pictures carry their own bytes.
+  if (blob.startsWith("data:")) {
+    return blob;
+  }
   return "/api/v1/repos/" + encodeURIComponent(repoId) + "/images/" + encodeURIComponent(blob);
 }
 

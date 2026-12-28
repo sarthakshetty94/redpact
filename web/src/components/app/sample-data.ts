@@ -1,7 +1,9 @@
 import type { Test } from "@/api/generated/evidence";
+import type { FileChange } from "@/api/generated/git";
 import { diagramUrl } from "./diagram-example";
 import { graph as exampleGraph, read as readCommit } from "./git-data";
-import { rows, signupChanges, total, vacancyChanges } from "./review-examples";
+import { cacheChanges, forecastChanges, rows, signupChanges, total, vacancyChanges } from "./review-examples";
+import { cacheReport, forecastReport, signupReport, vacancyReport } from "./sample-reports";
 import type { Workspace } from "./navigation";
 import type { Read, Write } from "./resource";
 
@@ -48,14 +50,16 @@ const mysqlFailure: Test = {
     },
   ],
 };
-const run = (id: string, checkoutId: string, tests: Test[], verdict: object) => ({
+// Two minutes on: a run follows its commit and takes as long.
+const later = (at: string) => new Date(Date.parse(at) + 120_000).toISOString();
+const run = (id: string, checkoutId: string, tests: Test[], verdict: object, startedAt: string) => ({
   id,
   checkoutId,
   status: "finished",
   scope: "full",
   result: tests.some((t) => t.result === "failed") ? "failed" : "passed",
-  startedAt: "2026-12-15T10:44:00Z",
-  finishedAt: "2026-12-15T10:46:00Z",
+  startedAt,
+  finishedAt: later(startedAt),
   verdict,
   tests,
 });
@@ -74,29 +78,32 @@ const logs: Record<string, string> = {
   ].join("\n"),
 };
 
-const vacancySummary = [
-  "Notify waiting families when a seat opens",
-  "",
-  "Opening seats at a daycare now sends a vacancy notice to each family at the front of its waitlist, in the order they joined. The cached seat count is dropped at the same time, so the next read shows the new numbers.",
-  "",
-  "Waitlist.position gives a family its place in line for the status page.",
-].join("\n");
-const signupSummary = [
-  "Ignore retried signups on insert",
-  "",
-  "The legacy client retries a signup when the response is slow, which used to add the family twice. The insert now ignores a second row for the same daycare and family.",
-  "",
-  "A migration clears the placeholder rows the old client left behind.",
-].join("\n");
-const report = (id: string, version: number, branch: string, shas: string[], files: object, verdict: object, text: string) => ({
-  id,
-  checkoutId: id,
-  state: "review",
-  version,
-  versions: Array.from({ length: version }, (_, i) => ({ version: i + 1, submittedAt: "2026-12-" + (14 + i) })),
-  facts: { base: "main", branch, commits: shas.map(commit), files, verdict, runId: "run-" + id },
-  summary: { format: "text", text },
-});
+const rowOf = (id: string) => rows.find((row) => row.checkoutId === id)!;
+const remote = "git@github.com:acme/waitlist.git";
+// What a worktree with a report answers: the report, its diff and its full run.
+// shas are newest first; the last version came in on the day its row says.
+const submitted = (id: string, version: number, shas: string[], changes: FileChange[], text: string, tests = passing) => {
+  const { branch, report, verdict } = rowOf(id);
+  const day = Date.parse(report!.submittedAt);
+  return {
+    ["reports/" + id]: {
+      id,
+      checkoutId: id,
+      state: report!.state,
+      version,
+      versions: Array.from({ length: version }, (_, i) => ({
+        version: i + 1,
+        submittedAt: new Date(day - (version - 1 - i) * 86_400_000).toISOString().slice(0, 10),
+      })),
+      facts: { base: "main", branch, commits: shas.map(commit), files: total(changes), verdict, runId: "run-" + id },
+      summary: { format: "html", text },
+    },
+    ["checkouts/" + id + "/changes"]: { total: total(changes), files: changes },
+    ["checkouts/" + id + "/deliveryOptions"]: { how: "merge", pr: { available: true, reason: "", remote } },
+    ["runs/run-" + id]: run("run-" + id, id, tests, verdict!, later(commit(shas[0]).at)),
+  };
+};
+const expiry = submitted("expiry", 1, ["e2a9f47"], cacheChanges, cacheReport);
 
 const draftCommit = { sha: "a13f0d9", message: "Work in progress", author: "Mina Cho", at: "2026-12-15T11:20:00Z", verdict: null };
 // Work nobody submitted a report for still answers with its facts.
@@ -116,28 +123,20 @@ function draft(id: string) {
 
 const data: Record<string, unknown> = {
   projects,
-  "reports/vacancy": report(
-    "vacancy",
-    2,
-    "feat/vacancy-alerts",
-    ["4f9c2e1", "b7d03a8"],
-    total(vacancyChanges),
-    rows[0].verdict!,
-    vacancySummary,
-  ),
-  "reports/signup": report("signup", 1, "fix/duplicate-signup", ["c81e5d2"], total(signupChanges), rows[1].verdict!, signupSummary),
-  "checkouts/vacancy/changes": { total: total(vacancyChanges), files: vacancyChanges },
-  "checkouts/signup/changes": { total: total(signupChanges), files: signupChanges },
-  "checkouts/vacancy/deliveryOptions": { how: "merge", pr: { available: true, reason: "", remote: "git@github.com:acme/waitlist.git" } },
-  "checkouts/signup/deliveryOptions": { how: "merge", pr: { available: true, reason: "", remote: "git@github.com:acme/waitlist.git" } },
-  "runs/run-vacancy": run("run-vacancy", "vacancy", passing, rows[0].verdict!),
-  "runs/run-signup": run("run-signup", "signup", [passing[0], mysqlFailure, ...passing.slice(2)], rows[1].verdict!),
+  ...submitted("vacancy", 2, ["4f9c2e1", "b7d03a8"], vacancyChanges, vacancyReport),
+  ...submitted("signup", 1, ["c81e5d2"], signupChanges, signupReport, [passing[0], mysqlFailure, ...passing.slice(2)]),
+  ...submitted("forecast", 1, ["5e7a1c4", "9d02f6b"], forecastChanges, forecastReport),
+  ...expiry,
+  "reports/expiry": {
+    ...expiry["reports/expiry"],
+    delivery: { state: "pr_open", how: "pr", url: "https://github.com/acme/waitlist/pull/41" },
+  },
   // What "Run all tests" starts: the same tests, passing again.
-  "runs/demo": run("demo", "vacancy", passing, rows[0].verdict!),
+  "runs/demo": run("demo", "vacancy", passing, rowOf("vacancy").verdict!, "2026-12-15T10:44:00Z"),
   "agents/demo/output": [
     {
       kind: "text",
-      text: "Each opened seat sends one notice, in join order. The cached seat count is cleared right after, so the status page reads fresh numbers.",
+      text: "Every notice goes out in join order before the request waits for an ack. The cached seat count is cleared right after, so the status page reads fresh numbers.",
     },
   ],
   "projects/0/stack": {
@@ -265,7 +264,11 @@ export const sampleRead: Read = async (path, signal) => {
   return path.startsWith("agents/") ? data["agents/demo/output"] : (data[path] ?? []);
 };
 
-const startedServices = { mysql: { 3306: "127.0.0.1:55201" }, redis: { 6379: "127.0.0.1:55202" } };
+function sampleServices(on: boolean) {
+  return on
+    ? { services: { mysql: { 3306: "127.0.0.1:55201" }, redis: { 6379: "127.0.0.1:55202" } } }
+    : { stoppedServices: ["mysql", "redis"] };
+}
 
 export const sampleWrite: Write = async (path) => {
   if (/\/app:(start|stop)$/.test(path)) {
@@ -273,15 +276,14 @@ export const sampleWrite: Write = async (path) => {
       ? { declared: true, state: "running", url: "http://127.0.0.1:55110" }
       : { declared: true, state: "stopped" };
     data[path.replace(/:(start|stop)$/, "")] = { ok: true, app };
-    data[path.replace(/\/app:(start|stop)$/, "/status")] = path.endsWith("start")
-      ? { ok: true, services: startedServices }
-      : { ok: true, stoppedServices: Object.keys(startedServices) };
+    // The app's services go on and off with it.
+    data[path.replace(/\/app:(start|stop)$/, "/status")] = { ok: true, ...sampleServices(path.endsWith("start")) };
     return { ok: true, app };
   }
-  if (path.endsWith("/services:start")) {
-    const services = startedServices;
-    data[path.replace("/services:start", "/status")] = { ok: true, services };
-    return { services };
+  if (/\/services:(start|stop)$/.test(path)) {
+    const services = sampleServices(path.endsWith("start"));
+    data[path.replace(/\/services:(start|stop)$/, "/status")] = { ok: true, ...services };
+    return services;
   }
   if (path.startsWith("repos/0/baseApp:")) {
     const app = path.endsWith(":start")

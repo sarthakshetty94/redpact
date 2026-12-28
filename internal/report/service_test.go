@@ -146,7 +146,7 @@ func TestServiceSubmit(t *testing.T) {
 	if stored.Summary == nil || stored.Summary.Source != headA || len(h.store.saved) != 1 {
 		t.Fatalf("stored = %+v after %d saves; want the summary bound to the code", stored, len(h.store.saved))
 	}
-	want := []evidence.Event{{Type: evidence.ReportUpdated, At: t0, ReportID: id, CheckoutID: id}}
+	want := []evidence.Event{{Type: evidence.ReportUpdated, At: t0, CheckoutID: id}}
 	if !reflect.DeepEqual(h.events.list, want) {
 		t.Fatalf("events = %+v, want %+v", h.events.list, want)
 	}
@@ -205,34 +205,6 @@ func TestSubmitRefusals(t *testing.T) {
 				t.Fatalf("after the refusal: %+v, %v; want the report untouched", v, err)
 			}
 		})
-	}
-}
-
-func TestServiceRequestChanges(t *testing.T) {
-	h := newHarness()
-	ctx := context.Background()
-	if _, err := h.Submit(ctx, root, "done", FormatMarkdown); err != nil {
-		t.Fatal(err)
-	}
-	// A change request binds to no code, so it needs no readable worktree.
-	h.git.err = errBroken
-	v, err := h.RequestChanges(ctx, id, "rename it")
-	if err != nil || v.State != evidence.ReportStateDraft || len(v.ChangeRequests) != 1 || !v.ChangeRequests[0].Open || v.ChangeRequests[0].ID != 1 {
-		t.Fatalf("RequestChanges = %+v, %v", v, err)
-	}
-	if n := len(h.events.list); n != 2 || h.events.list[1].Type != evidence.ReportUpdated {
-		t.Fatalf("events = %+v, want one per change", h.events.list)
-	}
-	h.git.err = nil
-	if _, err := h.RequestChanges(ctx, id, ""); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("an empty change request: error = %v, want ErrInvalid", err)
-	}
-	if _, err := h.RequestChanges(ctx, "bbbbbbbbbbbb", "x"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("a change request for an unknown checkout: error = %v, want ErrNotFound", err)
-	}
-	// The next summary closes the request.
-	if v, err := h.Submit(ctx, root, "renamed", FormatMarkdown); err != nil || v.State != evidence.ReportStateReview || v.ChangeRequests[0].Open || v.Version != 2 {
-		t.Fatalf("resubmit = %+v, %v", v, err)
 	}
 }
 
@@ -377,58 +349,6 @@ func (e *fakeEvents) Publish(ev evidence.Event) { e.list = append(e.list, ev) }
 type fakeClock struct{ now time.Time }
 
 func (c *fakeClock) Now() time.Time { return c.now }
-
-func TestChatRequestTargetsOnlyCurrentReview(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		version int
-		source  evidence.SourceState
-		ok      bool
-	}{
-		{"current", 1, headA, true}, {"previous", 2, headA, false}, {"stale", 1, headB, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			h := newHarness()
-			ctx := context.Background()
-			if _, err := h.Submit(ctx, root, "done", FormatMarkdown); err != nil {
-				t.Fatal(err)
-			}
-			h.git.source = tt.source
-			err := h.RequestFromChat(ctx, id, tt.version, "Cover retries.")
-			if (err == nil) != tt.ok {
-				t.Fatalf("request error = %v", err)
-			}
-			v, err := h.Get(ctx, id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tt.ok {
-				if v.State != evidence.ReportStateDraft || len(v.ChangeRequests) != 1 || v.ChangeRequests[0].Body != "Cover retries." {
-					t.Fatalf("request = %+v", v)
-				}
-			} else if len(v.ChangeRequests) != 0 {
-				t.Fatal("changed unrelated review")
-			}
-		})
-	}
-}
-
-func TestChatAcceptsFollowUpFeedback(t *testing.T) {
-	h := newHarness()
-	ctx := context.Background()
-	if _, err := h.Submit(ctx, root, "done", FormatMarkdown); err != nil {
-		t.Fatal(err)
-	}
-	for _, message := range []string{"Add a test.", "Also update the label."} {
-		if err := h.RequestFromChat(ctx, id, 1, message); err != nil {
-			t.Fatal(err)
-		}
-	}
-	v, err := h.Get(ctx, id)
-	if err != nil || len(v.ChangeRequests) != 2 {
-		t.Fatalf("requests = %v, %v", v.ChangeRequests, err)
-	}
-}
 
 func TestMergedReportKeepsSubmittedContext(t *testing.T) {
 	h := newHarness()

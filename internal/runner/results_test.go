@@ -133,7 +133,8 @@ func TestRunReadsResults(t *testing.T) {
 			for i, c := range run.Cases {
 				got := ""
 				if c.Log != nil {
-					got = string(evidence.Lines(obs.log.Bytes(), *c.Log))
+					lines := strings.SplitAfter(obs.log.String(), "\n")
+					got = strings.Join(lines[c.Log.From-1:c.Log.To], "")
 				}
 				if got != tt.wantRanges[i] {
 					t.Errorf("case %d log = %q, want %q (log %q)", i, got, tt.wantRanges[i], obs.log.String())

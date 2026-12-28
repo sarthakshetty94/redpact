@@ -83,7 +83,8 @@ function ReportPreview({
 }) {
   const { session, power } = usePower(services);
   const withApp = useApp(app);
-  const request = state === "requested" ? "Cover the missing branch." : "";
+  const request =
+    state === "requested" ? "Redpact could not merge this branch into main: a.txt conflicts. Merge main into this branch." : "";
   const [target, setTarget] = useState<{ name: "Diff" | "Tests"; file?: string }>();
   const empty = state === "empty" || state === "loading" || state === "error";
   const blocked = state === "blocked";
@@ -121,7 +122,9 @@ function ReportPreview({
                     { version: 2, head: "39edc8d", submittedAt: "2026-12-09", summary: "Initial selection by branch." },
                     { version: 3, head: "20fa36e", submittedAt: "2026-12-10", summary: text },
                   ],
-                  changeRequests: request ? [{ id: 1, version: 3, body: request, at: "2026-12-10", open: true, answeredBy: null }] : [],
+                  changeRequests: request
+                    ? [{ id: 1, version: 3, body: request, at: "2026-12-10", open: true, by: "redpact", answeredBy: null }]
+                    : [],
                   summary: {
                     format: html ? "html" : state === "markdown" ? "markdown" : "text",
                     text,

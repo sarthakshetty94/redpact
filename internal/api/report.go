@@ -14,7 +14,6 @@ import (
 type Reports interface {
 	Get(ctx context.Context, id string) (report.View, error)
 	Submit(ctx context.Context, dir, summary string, format report.Format) (report.View, error)
-	RequestChanges(ctx context.Context, id, body string) (report.View, error)
 	// Stored returns a checkout's stored report, zero when there is none,
 	// and the code its worktree holds now.
 	Stored(ctx context.Context, id string) (report.Report, evidence.SourceState, error)
@@ -22,28 +21,6 @@ type Reports interface {
 
 func (h *handler) getReport(w http.ResponseWriter, r *http.Request) {
 	v, err := h.Reports.Get(r.Context(), r.PathValue("id"))
-	writeReport(w, v, err)
-}
-
-func (h *handler) requestChanges(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Body string `json:"body"`
-		// Failures adds a text that asks to fix chosen failed cases.
-		Failures *failureChoice `json:"failures"`
-	}
-	if !decode(w, r, &req) {
-		return
-	}
-	id := r.PathValue("id")
-	body := req.Body
-	if req.Failures != nil {
-		text, ok := h.failureText(w, id, *req.Failures)
-		if !ok {
-			return
-		}
-		body = joinText(body, text)
-	}
-	v, err := h.Reports.RequestChanges(context.WithoutCancel(r.Context()), id, body)
 	writeReport(w, v, err)
 }
 

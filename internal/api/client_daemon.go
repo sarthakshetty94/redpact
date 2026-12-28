@@ -25,11 +25,10 @@ var ErrLocked = errors.New("another runtime is running")
 
 // Info is runtime.json.
 type Info struct {
-	Version   string    `json:"version"`
-	PID       int       `json:"pid"`
-	Addr      string    `json:"addr"`
-	Token     string    `json:"token"`
-	StartedAt time.Time `json:"startedAt"`
+	Version string `json:"version"`
+	PID     int    `json:"pid"`
+	Addr    string `json:"addr"`
+	Token   string `json:"token"`
 }
 
 func infoPath(home string) string { return filepath.Join(home, "runtime.json") }

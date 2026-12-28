@@ -5,9 +5,9 @@ description: How agents submit a work report, how you review it on the Git graph
 
 Every worktree has one work report. It joins the agent's summary of the work
 with what Redpact knows: the commits, the changed files and the verdict of
-the last run. You read it and either ask for changes or ask Redpact to merge
-the work. Asking Redpact to merge is the decision: there is no separate
-approval step.
+the last run. You read it and ask Redpact to merge the work, or tell the
+agent what to change. Asking Redpact to merge is the decision: there is no
+separate approval step.
 
 ## The agent submits a report
 
@@ -69,13 +69,10 @@ The shortcuts are off while you type, while a dialog or menu is open and
 while the focus is inside an HTML report: click outside the report to use
 them again. `⌘K` and `⌘B` also work while you type.
 
-### Ask questions and request changes
+### Ask questions
 
 Open **Agent** beside **Merge**. The signed-in Claude Code CLI reads the
-worktree and answers questions. When you explicitly ask for a change,
-Redpact records your message in **Activity** on the current review. A
-recorded request blocks merging until the work is resubmitted. Check
-Activity for the receipt.
+worktree and answers questions.
 
 While the agent works, the chat lists each file it reads, search and command,
 and says when it is thinking. The answer replaces the list, which stays one
@@ -83,9 +80,10 @@ click away under **Worked for … seconds**. The latest conversation about the
 report comes back when you reload the page. The pencil button at the top
 starts a new chat, and so does each new report version.
 
-The chat agent cannot edit files. The original agent sees the request in
-`redpact status`, makes the change, runs `redpact test --full` and submits
-a new summary. If its session has ended, Redpact does not restart it.
+The chat agent cannot edit files, and what you write there reaches no other
+agent. To have the work changed, tell the agent that did it, in its own
+session. It makes the change, runs `redpact test --full` and submits a new
+summary for you to review.
 
 ## Request the merge
 
@@ -140,8 +138,8 @@ the merge broke, Redpact tests the result and commits it to the work's own
 branch as a merge of the base branch. Nothing lands and nothing is pushed.
 The report returns to review, and Overview shows each file from the conflict
 to its resolution. Press **Merge** or **Open pull request** again to deliver
-it, or ask for changes. A pull request's description names the merge commit
-and the files that conflicted.
+it, or tell the agent what to change. A pull request's description names the
+merge commit and the files that conflicted.
 
 A merge that needed no new code is not held back: it lands, or the pull
 request opens, once its tests pass. Redpact moves the branch only while its

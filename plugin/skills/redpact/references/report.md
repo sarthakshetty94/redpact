@@ -2,7 +2,7 @@
 
 Every worktree has one work report. It joins your summary with what Redpact
 knows (commits, changed files, the verdict), and a person reads it and
-either merges the work or asks for changes. Merging is the person's
+either merges the work or tells you what to change. Merging is the person's
 decision.
 
 1. When the verdict of `redpact test --full` is `ready`, commit the tested changes as they
@@ -13,8 +13,8 @@ decision.
 2. Write the report to a file and run `redpact result --summary-file <file>`.
    `--summary "<text>"` passes short text inline.
 3. In `review` the report waits for a person: stop and wait.
-4. When a person asks for changes, `redpact status` and `redpact result`
-   list them in `changeRequests`. Make the changes, run
+4. When a person tells you what to change, or `redpact status` lists
+   `changeRequests` after a merge that did not land, make the changes, run
    `redpact test --full`, commit, then submit a new summary, which answers
    the requests.
 

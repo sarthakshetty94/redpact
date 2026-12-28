@@ -17,7 +17,6 @@ import { WorktreeTests } from "@/components/work/test-results";
 import { label, type Tree } from "./navigation";
 import { deliveryStatus, mergeBlocker } from "./delivery-status";
 import { ChatPanel, type createChatStore } from "./chat-panel";
-import { ChangeRequest } from "./change-request";
 import { Button } from "@/components/ui/button";
 import { useShortcuts } from "@/hooks/use-shortcuts";
 import { useHold } from "./resume";
@@ -59,7 +58,6 @@ export function ReviewDetail({
   const [accepted, setAccepted] = useState<{ delivery: Delivery; previous?: View }>();
   const [previousRun, setPreviousRun] = useState<string | null>();
   const [viewingVersion, setViewingVersion] = useState<number>();
-  const [asking, setAsking] = useState(false);
   const path = "checkouts/" + encodeURIComponent(tree.checkoutId);
   const checkout = useResource<Checkout>(read, path, revision);
   const ref = checkout.data?.report === undefined ? tree.report : checkout.data.report;
@@ -231,7 +229,6 @@ export function ReviewDetail({
         }}
         onReveal={() => void act(() => write(path + ":reveal", {}), "Folder requested.")}
         onCopy={(value, message) => void act(() => navigator.clipboard.writeText(value), message)}
-        onRequestChanges={view?.state === "review" && ref && !earlierVersion ? () => setAsking(true) : undefined}
         onRemove={() =>
           void act(async () => {
             await write(path);
@@ -378,18 +375,6 @@ export function ReviewDetail({
           </div>
         </div>
       </Tabs>
-      {ref && (
-        <ChangeRequest
-          open={asking}
-          onOpenChange={setAsking}
-          onSend={async (body) => {
-            await write("reports/" + encodeURIComponent(ref.id) + "/changeRequests", { body });
-            toast.success("Change request sent.", { id: tree.checkoutId + "changes" });
-            setRevision((n) => n + 1);
-            onRefresh?.();
-          }}
-        />
-      )}
     </div>
   );
 }

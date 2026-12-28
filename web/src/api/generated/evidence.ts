@@ -227,7 +227,7 @@ export type DeliveryState = typeof DeliveryStateNone | typeof DeliveryStateQueue
 export const DeliveryReasonNone = "";
 /**
  * DeliveryReasonStale: while the delivery waited, the worktree's commit or the
- * report's version changed, or the person asked for changes.
+ * report's version changed.
  */
 export const DeliveryReasonStale = "stale";
 /**
@@ -400,7 +400,6 @@ export interface Event {
   type: EventType;
   at: string;
   runId?: string;
-  reportId?: string;
   projectId?: string;
   repoId?: string;
   checkoutId?: string;
@@ -408,20 +407,10 @@ export interface Event {
   command?: string;
   text?: string;
   result?: string;
-  verdict?: Verdict;
   /**
-   * State is the report state and Delivery the delivery of a merge.state
-   * event.
-   */
-  state?: ReportState;
-  delivery?: Delivery;
-  /**
-   * AgentID names the agent of an agent event; Agent is its record on
-   * start and finish, Items what it said or did.
+   * AgentID names the agent of an agent event.
    */
   agentId?: string;
-  agent?: AgentRecord;
-  items?: AgentItem[];
 }
 /**
  * Checkout is one worktree of a repository Redpact has run tests in. A null

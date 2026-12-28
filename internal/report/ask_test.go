@@ -92,15 +92,6 @@ func (r fakeAskRuns) ReadLog(id, test string) ([]byte, error) {
 
 type fakeReports map[string]Report
 
-func (r fakeReports) RequestFromChat(_ context.Context, id string, version int, message string) error {
-	if r[id].Version != version {
-		return ErrInvalid
-	}
-	updated, err := RequestChanges(r[id], message, t0)
-	r[id] = updated
-	return err
-}
-
 func (r fakeReports) Stored(_ context.Context, id string) (Report, evidence.SourceState, error) {
 	return r[id], evidence.SourceState{}, nil
 }
@@ -195,11 +186,14 @@ func TestAskStartsAConversation(t *testing.T) {
 	for _, fact := range []string{
 		"feat/refund", "main", "blocked (new_failure)",
 		"unit", "go test ./...", "expected 10, got 9",
-		"Adds refunds.", "version 2", "review", "requestChanges",
+		"Adds refunds.", "version 2", "review",
 	} {
 		if !strings.Contains(req.Prompt, fact) {
 			t.Errorf("prompt lacks %q:\n%s", fact, req.Prompt)
 		}
+	}
+	if strings.Contains(req.Prompt, "requestChanges") {
+		t.Errorf("prompt asks for a decision:\n%s", req.Prompt)
 	}
 	if strings.Contains(req.Prompt, "make lint") {
 		t.Errorf("prompt names a test that passed:\n%s", req.Prompt)

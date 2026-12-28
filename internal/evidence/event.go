@@ -41,7 +41,6 @@ type Event struct {
 	Type       EventType `json:"type"`
 	At         time.Time `json:"at"`
 	RunID      string    `json:"runId,omitempty"`
-	ReportID   string    `json:"reportId,omitempty"`
 	ProjectID  string    `json:"projectId,omitempty"`
 	RepoID     string    `json:"repoId,omitempty"`
 	CheckoutID string    `json:"checkoutId,omitempty"`
@@ -49,16 +48,8 @@ type Event struct {
 	Command    string    `json:"command,omitempty"`
 	Text       string    `json:"text,omitempty"`
 	Result     string    `json:"result,omitempty"`
-	Verdict    *Verdict  `json:"verdict,omitempty"`
-	// State is the report state and Delivery the delivery of a merge.state
-	// event.
-	State    ReportState `json:"state,omitempty"`
-	Delivery *Delivery   `json:"delivery,omitempty"`
-	// AgentID names the agent of an agent event; Agent is its record on
-	// start and finish, Items what it said or did.
-	AgentID string       `json:"agentId,omitempty"`
-	Agent   *AgentRecord `json:"agent,omitempty"`
-	Items   []AgentItem  `json:"items,omitempty"`
+	// AgentID names the agent of an agent event.
+	AgentID string `json:"agentId,omitempty"`
 }
 
 // Checkout is one worktree of a repository Redpact has run tests in. A null

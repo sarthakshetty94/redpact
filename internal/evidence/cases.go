@@ -106,27 +106,6 @@ func MarkCases(cases, base []Case) (marked []Case, newFailures, baseFailures int
 	return marked, newFailures, baseFailures
 }
 
-// Lines returns lines r of log with their line ends, clipped to its end.
-func Lines(log []byte, r LineRange) []byte {
-	line, start := 1, -1
-	for i := 0; i < len(log); i++ {
-		if line == r.From && start < 0 {
-			start = i
-		}
-		if log[i] != '\n' {
-			continue
-		}
-		if line == r.To {
-			return log[start : i+1]
-		}
-		line++
-	}
-	if start < 0 {
-		return nil
-	}
-	return log[start:]
-}
-
 // clipHead keeps the start of s, where a message says what failed, in at
 // most n bytes, never splitting a UTF-8 sequence.
 func clipHead(s string, n int) string {

@@ -66,12 +66,10 @@ it("shows a recorded case with its command log", async () => {
   fireEvent.click(screen.getByRole("button", { name: "View log" }));
   expect(await screen.findByText(/FAIL selection.test.ts/)).toBeDefined();
 });
-it("shows requests from Agent in Activity without an extra form", () => {
+it("shows what Redpact asked for after a failed merge in Activity", () => {
   const { ChangesRequested } = composeStories(reports);
   render(<ChangesRequested />);
-  expect(screen.getByText("Cover the missing branch.")).toBeDefined();
-  expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Ask about this report" })).toBeNull();
+  expect(screen.getByText(/could not merge this branch/)).toBeDefined();
 });
 it("keeps interactive HTML reports inside opaque CSP frames", () => {
   const { Html } = composeStories(reports);

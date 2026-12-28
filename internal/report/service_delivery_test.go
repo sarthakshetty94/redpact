@@ -39,7 +39,7 @@ func TestChangeStoresADelivery(t *testing.T) {
 	if got := h.store.reports[id].Delivery; got == nil || got.State != evidence.DeliveryStateQueued {
 		t.Fatalf("stored delivery = %+v", got)
 	}
-	if wantEvents := []evidence.Event{{Type: evidence.ReportUpdated, At: t0, ReportID: id, CheckoutID: id}}; !reflect.DeepEqual(h.events.list, wantEvents) {
+	if wantEvents := []evidence.Event{{Type: evidence.ReportUpdated, At: t0, CheckoutID: id}}; !reflect.DeepEqual(h.events.list, wantEvents) {
 		t.Fatalf("events = %+v, want %+v", h.events.list, wantEvents)
 	}
 	if stored, now, err := h.Stored(ctx, id); err != nil || stored.Delivery == nil || stored.Delivery.State != evidence.DeliveryStateQueued || now != headA {

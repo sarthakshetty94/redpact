@@ -118,8 +118,8 @@ func TestTestRecordsRun(t *testing.T) {
 				t.Fatalf("test.finished = %+v, want failed", finished)
 			}
 			last := h.events.list[7]
-			if last.Result != "failed" || last.Verdict == nil || !reflect.DeepEqual(*last.Verdict, tt.wantVerdict) {
-				t.Fatalf("run.finished = %+v, want the result and verdict", last)
+			if last.Result != "failed" {
+				t.Fatalf("run.finished = %+v, want failed", last)
 			}
 		})
 	}

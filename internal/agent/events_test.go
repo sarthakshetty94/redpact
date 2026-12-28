@@ -51,27 +51,22 @@ func TestStartPublishes(t *testing.T) {
 	}
 
 	var types []evidence.EventType
-	var items []evidence.AgentItem
 	for _, e := range events.list {
 		types = append(types, e.Type)
 		if e.AgentID != first.ID || e.CheckoutID != "c1" {
 			t.Fatalf("event %+v names another agent or checkout", e)
 		}
-		items = append(items, e.Items...)
 	}
 	wantTypes := []evidence.EventType{evidence.AgentStarted, evidence.AgentOutput, evidence.AgentOutput, evidence.AgentFinished}
 	if !slices.Equal(types, wantTypes) {
 		t.Fatalf("event types = %v, want %v", types, wantTypes)
 	}
 	wantItems := []evidence.AgentItem{{Kind: evidence.ItemKindText, Text: "Looking."}, {Kind: evidence.ItemKindTool, Tool: "Read", Text: "a.go"}, {Kind: evidence.ItemKindText, Text: "It expects 10."}}
-	if !slices.Equal(items, wantItems) {
+	if items := Output(store.logs[first.ID].Bytes()); !slices.Equal(items, wantItems) {
 		t.Fatalf("items = %+v, want %+v", items, wantItems)
 	}
-	if a := events.list[0].Agent; a == nil || a.State != evidence.AgentStateRunning {
-		t.Fatalf("agent.started carries %+v", a)
-	}
-	if a := events.list[3].Agent; a == nil || a.State != evidence.AgentStateExited {
-		t.Fatalf("agent.finished carries %+v", a)
+	if len(store.saved) != 2 || store.saved[0].State != evidence.AgentStateRunning || store.saved[1].State != evidence.AgentStateExited {
+		t.Fatalf("saved %+v, want the agent running, then exited", store.saved)
 	}
 }
 
@@ -83,17 +78,22 @@ func TestStartPublishesThinkingOnce(t *testing.T) {
 		return 0, true, nil
 	}
 	events := &fakeEvents{}
-	s := newService(&fakeExec{run: run}, &fakeStore{}, "")
+	store := &fakeStore{}
+	s := newService(&fakeExec{run: run}, store, "")
 	s.Events = events
 	_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: askSpec(), Prompt: "p"})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	<-done
-	var items []evidence.AgentItem
+	last := <-done
+	var types []evidence.EventType
 	for _, e := range events.list {
-		items = append(items, e.Items...)
+		types = append(types, e.Type)
 	}
+	if want := []evidence.EventType{evidence.AgentStarted, evidence.AgentOutput, evidence.AgentFinished}; !slices.Equal(types, want) {
+		t.Fatalf("event types = %v, want %v", types, want)
+	}
+	items := Output(store.logs[last.ID].Bytes())
 	if want := []evidence.AgentItem{{Kind: evidence.ItemKindThinking}}; !slices.Equal(items, want) {
 		t.Fatalf("items = %+v, want %+v", items, want)
 	}
@@ -123,35 +123,20 @@ func TestStop(t *testing.T) {
 	}
 }
 
-func TestChatIntent(t *testing.T) {
-	const request = `{"type":"result","subtype":"success","structured_output":{"reply":"OK","requestChanges":true}}`
-	for _, tt := range []struct {
-		name, output string
-		code         int
-		want         bool
-	}{
-		{"request", request, 0, true},
-		{"question", `{"type":"result","subtype":"success","structured_output":{"reply":"OK","requestChanges":false}}`, 0, false},
-		{"failed", request, 1, false},
-		{"error", `{"type":"result","subtype":"success","is_error":true,"structured_output":{"reply":"OK","requestChanges":true}}`, 0, false},
-		{"quoted", `{"type":"assistant","message":{"content":[{"type":"text","text":"requestChanges: true"}]}}`, 0, false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			exec := &fakeExec{run: exitWith(tt.code, tt.output)}
-			s := newService(exec, &fakeStore{}, "")
-			calls := 0
-			_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: askSpec(), Prompt: "Review", RequestChanges: func(context.Context) error { calls++; return nil }})
-			if err != nil {
-				t.Fatal(err)
-			}
-			rec := <-done
-			if !slices.Contains(exec.cmd.Args, "--json-schema") || (calls == 1) != tt.want || calls > 1 {
-				t.Fatalf("calls=%d, args=%v", calls, exec.cmd.Args)
-			}
-			items := Output(rec, []byte(tt.output))
-			if tt.want && (len(items) != 2 || items[1].Text != "Change request recorded.") {
-				t.Fatalf("items=%v", items)
-			}
-		})
+// A chat answers in plain text: nothing it says is read as a decision.
+func TestChatAsksForNoStructuredReply(t *testing.T) {
+	const reply = `{"type":"assistant","message":{"content":[{"type":"text","text":"Reviewed."}]}}`
+	exec := &fakeExec{run: exitWith(0, reply)}
+	s := newService(exec, &fakeStore{}, "")
+	_, done, err := s.Start(context.Background(), Request{Checkout: "c1", Spec: askSpec(), Prompt: "Review"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if slices.Contains(exec.cmd.Args, "--json-schema") {
+		t.Fatalf("args = %v", exec.cmd.Args)
+	}
+	if want := []evidence.AgentItem{{Kind: evidence.ItemKindText, Text: "Reviewed."}}; !slices.Equal(Output([]byte(reply)), want) {
+		t.Fatalf("Output = %+v, want %+v", Output([]byte(reply)), want)
 	}
 }

@@ -20,7 +20,7 @@ Ask your agent in your own words, for example:
 - **"Fix the login redirect loop in a new worktree and send me a report."**
   The agent works on a branch of its own, runs the tests through Redpact and
   submits a work report. You read it in the dashboard, then merge the branch
-  or ask for changes there.
+  there or tell the agent what to change.
 - **"Is this branch ready to merge?"** The agent runs every default test and
   tells you the verdict, with the failures the base branch already has kept
   apart from the new ones.

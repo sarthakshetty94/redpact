@@ -4,17 +4,12 @@ import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "../chat-panel";
 
-function answer(mode: string) {
-  return {
-    kind: "text",
-    text:
-      mode === "requested"
-        ? "Change request recorded."
-        : "The selected run is **restored** after refresh, in `review-detail.tsx:82`.\n\n- A run that still exists opens again.\n- Otherwise the latest run opens instead.",
-  };
-}
+const answer = {
+  kind: "text",
+  text: "The selected run is **restored** after refresh, in `review-detail.tsx:82`.\n\n- A run that still exists opens again.\n- Otherwise the latest run opens instead.",
+};
 
-function Conversation({ mode }: { mode: "requested" | "reply" | "running" | "failed" | "unavailable" }) {
+function Conversation({ mode }: { mode: "reply" | "running" | "failed" | "unavailable" }) {
   const [open, setOpen] = useState(true);
   const id = useRef(0);
   return (
@@ -48,7 +43,7 @@ function Conversation({ mode }: { mode: "requested" | "reply" | "running" | "fai
               { kind: "tool", tool: "Grep", text: "selectedRun" },
               { kind: "tool", tool: "Read", text: "/work/web/src/components/app/review-detail.tsx" },
               { kind: "thinking" },
-              ...(mode === "running" ? [] : [answer(mode)]),
+              ...(mode === "running" ? [] : [answer]),
             ];
           }}
         />
@@ -80,12 +75,3 @@ export const ConversationStarted: Story = { play: ask };
 export const Replying: Story = { args: { mode: "running" }, play: ask };
 export const SendFailed: Story = { args: { mode: "failed" }, play: ask };
 export const ReplyUnavailable: Story = { args: { mode: "unavailable" }, play: ask };
-
-export const ChangeRequest: Story = {
-  args: { mode: "requested" },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Add a test for expired runs.");
-    await userEvent.click(canvas.getByRole("button", { name: "Send message" }));
-    await canvas.findByText("Change request recorded.");
-  },
-};

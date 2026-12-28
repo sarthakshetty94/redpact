@@ -122,7 +122,7 @@ func (rt Runtime) serve(ctx context.Context) (restart bool, err error) {
 
 	pid := os.Getpid()
 	addr := ln.Addr().String()
-	if err := WriteInfo(rt.Home, Info{Version: cfg.Version, PID: pid, Addr: addr, Token: cfg.Token, StartedAt: started}); err != nil {
+	if err := WriteInfo(rt.Home, Info{Version: cfg.Version, PID: pid, Addr: addr, Token: cfg.Token}); err != nil {
 		srv.Close()
 		return false, err
 	}

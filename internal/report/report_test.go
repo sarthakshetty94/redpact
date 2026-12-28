@@ -68,10 +68,7 @@ func TestSubmit(t *testing.T) {
 		t.Fatalf("first submit = %+v, want %+v", first, want)
 	}
 
-	asked, err := RequestChanges(first, "rename it", t2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asked := withRequest(first)
 	second, err := Submit(asked, "renamed", FormatMarkdown, codeB, t3)
 	if err != nil {
 		t.Fatal(err)
@@ -98,28 +95,6 @@ func TestSubmit(t *testing.T) {
 	}
 }
 
-func TestRequestChanges(t *testing.T) {
-	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, t1)
-	got, err := RequestChanges(submitted, " rename it ", t3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.UpdatedAt != t3 || got.Version != 1 || StateOf(got, codeA) != evidence.ReportStateDraft {
-		t.Fatalf("after a change request: %+v; want a draft at the same version", got)
-	}
-	want := []ChangeRequest{{ID: 1, Body: "rename it", At: t3, Open: true, Version: 1}}
-	if !reflect.DeepEqual(got.ChangeRequests, want) {
-		t.Fatalf("change requests = %+v, want %+v", got.ChangeRequests, want)
-	}
-	again, _ := RequestChanges(got, "and test it", t3)
-	if len(again.ChangeRequests) != 2 || again.ChangeRequests[1].ID != 2 || len(got.ChangeRequests) != 1 {
-		t.Fatalf("second request = %+v", again.ChangeRequests)
-	}
-	if _, err := RequestChanges(submitted, "  ", t3); !errors.Is(err, ErrEmpty) {
-		t.Fatalf("empty body error = %v, want ErrEmpty", err)
-	}
-}
-
 func TestOpenRequests(t *testing.T) {
 	r := Report{ChangeRequests: []ChangeRequest{{ID: 1, Body: "a"}, {ID: 2, Body: "b", Open: true}, {ID: 3, Body: "c", Open: true}}}
 	if got := r.OpenRequests(); !reflect.DeepEqual(got, []string{"b", "c"}) {
@@ -132,7 +107,7 @@ func TestOpenRequests(t *testing.T) {
 
 // A report nobody wrote to is none; anything stored makes it one.
 func TestReportIsZero(t *testing.T) {
-	asked, _ := RequestChanges(Report{}, "rename it", t1)
+	asked := withRequest(Report{})
 	submitted, _ := Submit(Report{}, "s", FormatMarkdown, codeA, t1)
 	tests := []struct {
 		name string
@@ -187,7 +162,7 @@ func TestRef(t *testing.T) {
 	if ref := Ref("816fc349d3fa", Report{}, codeA); ref != nil {
 		t.Fatalf("Ref without a summary = %+v, want nil", ref)
 	}
-	asked, _ := RequestChanges(Report{}, "x", t1)
+	asked := withRequest(Report{})
 	if ref := Ref("816fc349d3fa", asked, codeA); ref != nil {
 		t.Fatalf("Ref with only a change request = %+v, want nil", ref)
 	}
@@ -196,7 +171,7 @@ func TestRef(t *testing.T) {
 	if ref == nil || ref.ID != "816fc349d3fa" || ref.State != "review" || !ref.SubmittedAt.Equal(t1) || ref.OpenRequests != 0 {
 		t.Fatalf("Ref = %+v", ref)
 	}
-	changes, _ := RequestChanges(submitted, "fix it", t2)
+	changes := withRequest(submitted)
 	if ref := Ref("816fc349d3fa", changes, codeA); ref == nil || ref.State != "draft" || ref.OpenRequests != 1 {
 		t.Fatalf("Ref with an open request = %+v", ref)
 	}

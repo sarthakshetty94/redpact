@@ -18,11 +18,11 @@ export type Format = typeof FormatHTML | typeof FormatMarkdown | typeof FormatTe
 // source: report.go
 /*
 Package report holds the work report: what an agent says
-about a checkout's work, the changes a person asked for, and the rule
-that turns both into a state. Merging the work is the person's decision:
+about a checkout's work, what Redpact asks of it when a merge did not land,
+and the rule that turns both into a state. Merging the work is the person's decision:
 there is no approval apart from it.
 
-Service stores what agents and people say and joins it with the facts
+Service stores what agents say and joins it with the facts
 Redpact knows into the report the API and the CLI show. Merger delivers
 the work a person asked for: it lands it on a local branch, testing the
 merged code when that branch moved, or pushes it and opens a pull request
@@ -88,7 +88,8 @@ export interface Summary {
   source: evidence.SourceState;
 }
 /**
- * ChangeRequest is a person asking for changes; the next summary closes it.
+ * ChangeRequest is the merge manager asking for changes after a merge that
+ * did not land; the next summary closes it.
  */
 export interface ChangeRequest {
   id: number /* int */;
@@ -96,8 +97,8 @@ export interface ChangeRequest {
   at: string;
   open: boolean;
   /**
-   * By is ByRedpact when the merge manager asked, after a conflict; empty
-   * when a person did.
+   * By is ByRedpact; empty in requests people made while Redpact still
+   * took them.
    */
   by?: string;
   /**

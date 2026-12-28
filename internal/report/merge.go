@@ -451,11 +451,11 @@ func (s *Merger) QueuePositions() map[string]int {
 	return out
 }
 
-// store applies one transition to a checkout's report and announces the
-// delivery it leaves.
+// store applies one transition to a checkout's report, announces it and
+// returns the delivery it leaves.
 func (s *Merger) store(ctx context.Context, checkoutID string, transition func(Report, evidence.SourceState, time.Time) (Report, error)) (evidence.Delivery, error) {
 	var stored evidence.Delivery
-	view, err := s.deps.Reports.Change(ctx, checkoutID, func(r Report, now evidence.SourceState, at time.Time) (Report, error) {
+	_, err := s.deps.Reports.Change(ctx, checkoutID, func(r Report, now evidence.SourceState, at time.Time) (Report, error) {
 		next, err := transition(r, now, at)
 		if err == nil && next.Delivery != nil {
 			stored = next.Delivery.Whole()
@@ -466,9 +466,7 @@ func (s *Merger) store(ctx context.Context, checkoutID string, transition func(R
 		return evidence.Delivery{}, err
 	}
 	if s.deps.Events != nil {
-		// The event carries the delivery as it was stored, also when it
-		// no longer stands for the code, with the state that follows.
-		s.deps.Events.Publish(evidence.Event{Type: evidence.MergeState, At: s.deps.Clock.Now().UTC(), CheckoutID: checkoutID, State: view.State, Delivery: &stored})
+		s.deps.Events.Publish(evidence.Event{Type: evidence.MergeState, At: s.deps.Clock.Now().UTC(), CheckoutID: checkoutID})
 	}
 	if stored.State == evidence.DeliveryStateMerged && s.deps.OnMerged != nil {
 		s.deps.OnMerged(ctx, checkoutID)

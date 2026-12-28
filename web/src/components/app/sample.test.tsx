@@ -38,6 +38,19 @@ it("starts the demo's stopped services", async () => {
   expect((await status()).stoppedServices).toBeUndefined();
 });
 
+it("turns the demo's app and services on and off together", async () => {
+  const { read, write } = await appProps("mock");
+  const signal = new AbortController().signal;
+  const state = async () => ({
+    app: ((await read!("checkouts/search/app", signal)) as { app: { state: string } }).app.state,
+    services: Object.keys(((await read!("checkouts/search/status", signal)) as { services?: object }).services ?? {}),
+  });
+  await write!("checkouts/search/app:start", {});
+  expect(await state()).toEqual({ app: "running", services: ["mysql", "redis"] });
+  await write!("checkouts/search/app:stop", {});
+  expect(await state()).toEqual({ app: "stopped", services: [] });
+});
+
 interface Reported {
   state: string;
   summary: { format: string; text: string };

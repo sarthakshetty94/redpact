@@ -395,7 +395,7 @@ func TestCheckoutRuns(t *testing.T) {
 func TestUnknownCheckout(t *testing.T) {
 	const at, agent = "/api/v1/checkouts/bbbbbbbbbbbb", "/api/v1/agent/checkouts/bbbbbbbbbbbb"
 	routes := []struct{ method, path string }{
-		{"GET", at}, {"GET", at + "/status"}, {"POST", at + "/services:start"}, {"GET", at + "/app"}, {"POST", at + "/app:start"}, {"POST", at + "/app:stop"}, {"POST", at + "/runs"}, {"POST", at + ":retest"},
+		{"GET", at}, {"GET", at + "/status"}, {"POST", at + "/services:start"}, {"POST", at + "/services:stop"}, {"GET", at + "/app"}, {"POST", at + "/app:start"}, {"POST", at + "/app:stop"}, {"POST", at + "/runs"}, {"POST", at + ":retest"},
 		{"POST", at + ":planTests"}, {"POST", at + ":reveal"}, {"POST", at + ":release"},
 		{"POST", at + ":checkSettings"}, {"POST", at + ":applySettings"},
 		{"POST", agent + ":submitReport"}, {"POST", agent + ":uploadDiagram"},

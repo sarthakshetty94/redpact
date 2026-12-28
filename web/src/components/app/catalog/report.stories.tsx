@@ -1,3 +1,4 @@
+import type { WorktreeApp } from "@/api/generated/checkout";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,16 @@ type Services = "running" | "stopped" | "starting" | "failed";
 type Scenario = "requested" | "markdown" | "ready" | "blocked" | "stale" | "html" | "empty" | "loading" | "error";
 
 // "stopped" starts them after a moment, "starting" never ends and
-// "failed" always fails, once Start is pressed.
-function useServices(services: Services) {
-  const [started, setStarted] = useState(services === "running");
-  const session = useMemo(() => (started ? { services: running } : { stoppedServices: Object.keys(running) }), [started]);
-  async function start() {
+// "failed" always fails, once Start is pressed. Stop turns all off again,
+// and with an app both go together.
+function usePower(services: Services, withApp: boolean) {
+  const [on, setOn] = useState(services === "running");
+  const session = useMemo(() => (on ? { services: running } : { stoppedServices: Object.keys(running) }), [on]);
+  const app = useMemo<WorktreeApp>(
+    () => ({ declared: withApp, ...(on ? { state: "running", url: "http://127.0.0.1:55110" } : { state: "stopped" }) }),
+    [on, withApp],
+  );
+  async function power(verb: "start" | "stop") {
     if (services === "starting") {
       await new Promise(() => {});
     }
@@ -28,13 +34,21 @@ function useServices(services: Services) {
     if (services === "failed") {
       throw new Error("not ready");
     }
-    setStarted(true);
+    setOn(verb === "start");
   }
-  return { session, start };
+  return { session, app, power };
 }
 
-function ReportPreview({ state = "ready", services = "running" }: { state?: Scenario; services?: Services }) {
-  const { session, start } = useServices(services);
+function ReportPreview({
+  state = "ready",
+  services = "running",
+  app: withApp = true,
+}: {
+  state?: Scenario;
+  services?: Services;
+  app?: boolean;
+}) {
+  const { session, app, power } = usePower(services, withApp);
   const request = state === "requested" ? "Cover the missing branch." : "";
   const [target, setTarget] = useState<{ name: "Diff" | "Tests"; file?: string }>();
   const empty = state === "empty" || state === "loading" || state === "error";
@@ -91,7 +105,8 @@ function ReportPreview({ state = "ready", services = "running" }: { state?: Scen
           loading={state === "loading"}
           failed={state === "error"}
           session={session}
-          onStartServices={start}
+          app={app}
+          onPower={power}
         />
       </div>
     </div>
@@ -101,7 +116,7 @@ const meta = {
   title: "Redpact/Worktree/Overview",
   component: ReportPreview,
   parameters: { layout: "fullscreen" },
-  render: (args) => <ReportPreview key={args.state + "-" + args.services} {...args} />,
+  render: (args) => <ReportPreview key={args.state + "-" + args.services + "-" + args.app} {...args} />,
 } satisfies Meta<typeof ReportPreview>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -122,5 +137,6 @@ const pressStart: Story["play"] = async ({ canvas, userEvent }) => {
 };
 
 export const ServicesStopped: Story = { args: { services: "stopped" } };
+export const ServicesWithoutApp: Story = { args: { app: false } };
 export const ServicesStarting: Story = { args: { services: "starting" }, play: pressStart };
 export const ServicesFailed: Story = { args: { services: "failed" }, play: pressStart };

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sync"
+	"time"
 
 	"github.com/wo658/redpact/internal/checkout"
 	"github.com/wo658/redpact/internal/config"
@@ -25,6 +26,9 @@ type WorktreeApps struct {
 	// while they start.
 	Lock func(checkout string) (func(), error)
 	Uses WorkspaceUses
+	// StopServices stops the services the worktree's session keeps, or
+	// refuses with a SessionError while a run uses them.
+	StopServices func(ctx context.Context, root string) (KeptServices, error)
 
 	mu    sync.Mutex
 	tries map[string]*appTry
@@ -36,7 +40,13 @@ type appTry struct {
 	state  checkout.BaseAppState
 	detail string
 	cancel context.CancelFunc
+	// done closes once the start ended and let go of the session.
+	done chan struct{}
 }
+
+// startEndLimit bounds how long a stop waits for the start it canceled,
+// which may itself be waiting for a run to let go of the session.
+const startEndLimit = 5 * time.Second
 
 // Get returns the app of the worktree at root.
 func (s *WorktreeApps) Get(ctx context.Context, root string) (checkout.WorktreeApp, error) {
@@ -111,7 +121,7 @@ func (s *WorktreeApps) Start(ctx context.Context, root string) (checkout.Worktre
 		return s.Get(ctx, root)
 	}
 	tctx, cancel := context.WithCancel(s.Apps.lifetime(ctx))
-	try := &appTry{state: checkout.BaseAppStateStarting, cancel: cancel}
+	try := &appTry{state: checkout.BaseAppStateStarting, cancel: cancel, done: make(chan struct{})}
 	if s.tries == nil {
 		s.tries = map[string]*appTry{}
 	}
@@ -128,18 +138,36 @@ func (s *WorktreeApps) Start(ctx context.Context, root string) (checkout.Worktre
 	return s.Get(ctx, root)
 }
 
-// Stop stops the app of the worktree at root; the services it shares with
-// the session keep running.
+// Stop stops the app of the worktree at root and then the session's
+// services, which keep their data. Services a run uses stay up: the app is
+// stopped all the same and the SessionError says so.
 func (s *WorktreeApps) Stop(ctx context.Context, root string) (checkout.WorktreeApp, error) {
 	id := evidence.CheckoutID(root)
 	s.mu.Lock()
-	if try := s.tries[id]; try != nil {
+	try := s.tries[id]
+	if try != nil {
 		try.cancel()
 		delete(s.tries, id)
 	}
 	s.mu.Unlock()
 	s.Apps.remove(ctx, s.marks(id))
-	s.publish(ctx, root)
+	defer s.publish(ctx, root)
+	if try != nil {
+		// A start holds the session while it brings the services up.
+		select {
+		case <-try.done:
+		case <-time.After(startEndLimit):
+		}
+	}
+	s.mu.Lock()
+	again := s.tries[id] != nil
+	s.mu.Unlock()
+	// Someone who started the app again meanwhile needs the services.
+	if !again {
+		if _, err := s.StopServices(ctx, root); err != nil {
+			return checkout.WorktreeApp{}, err
+		}
+	}
 	return s.Get(ctx, root)
 }
 
@@ -149,6 +177,7 @@ func (s *WorktreeApps) marks(id string) map[string]string {
 }
 
 func (s *WorktreeApps) run(ctx context.Context, try *appTry, id, root, repo string) {
+	defer close(try.done)
 	defer try.cancel()
 	// A start asked for right after a stop waits until the stopped one has
 	// removed what it made; both use one container name.

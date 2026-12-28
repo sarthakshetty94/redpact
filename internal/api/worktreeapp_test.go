@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/wo658/redpact/internal/checkout"
+	"github.com/wo658/redpact/internal/runner"
 )
 
 type fakeWorktreeApps struct {
@@ -51,6 +52,8 @@ func TestWorktreeAppRoutes(t *testing.T) {
 			wantCalls: []string{"stop /wt/a"}, want: `{"ok":true,"app":{"declared":true,"state":"stopped"}}`},
 		{name: "an unknown checkout", method: http.MethodPost, path: "/api/v1/checkouts/bbbbbbbbbbbc/app:start", wantStatus: http.StatusNotFound,
 			want: `{"error":{"code":"not_found","message":"unknown checkout"}}`},
+		{name: "stops while a run uses the services", method: http.MethodPost, path: at + ":stop", err: &runner.SessionError{Code: runner.SessionBusy, Err: errors.New("why")}, wantStatus: http.StatusConflict,
+			wantCalls: []string{"stop /wt/a"}, want: `{"ok":false,"error":{"code":"busy","message":"why"}}`},
 		{name: "docker is not running", method: http.MethodGet, path: at, err: errors.New("why"), wantStatus: http.StatusInternalServerError,
 			wantCalls: []string{"get /wt/a"}, want: `{"ok":false,"error":{"code":"internal","message":"why"}}`},
 	}

@@ -133,6 +133,7 @@ func newState(ctx, runCtx context.Context, p runtimeConfig, starter *runner.Serv
 	repoService.Lists = st
 	repoService.Runs = runs
 	repoService.Instances = starter
+	repoService.Dialer = runner.PortChecker{}
 	checkouts.UseProjects(func(repo string) string { return repoService.ProjectOf(runCtx, repo) })
 	return runtimeState{bus: bus, checkouts: checkouts, repos: repoService, index: index, recorder: rec, runs: runs}
 }

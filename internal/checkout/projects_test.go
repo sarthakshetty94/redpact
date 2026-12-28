@@ -5,9 +5,13 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/wo658/redpact/internal/evidence"
 )
@@ -417,5 +421,83 @@ func TestWorkSeesBranchesMergedByGit(t *testing.T) {
 				t.Fatalf("landed = %v, want %v", items[0].Landed, tt.want)
 			}
 		})
+	}
+}
+
+type fakeDialer struct {
+	mu    sync.Mutex
+	up    map[string]bool
+	dials int
+}
+
+func (d *fakeDialer) Dial(ctx context.Context, host string, port int) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.dials++
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if !d.up[host+":"+strconv.Itoa(port)] {
+		return errors.New("refused")
+	}
+	return nil
+}
+
+func TestStackTellsWhichExternalAddressesAnswer(t *testing.T) {
+	const list = `{
+  "name": "shop",
+  "repos": {"api": "/r1/"},
+  "services": {
+    "pg": {"provider": "container", "image": "postgres:17", "env": {"U": "http://pg.test"}},
+    "metrics": {"provider": "external", "env": {"URL": "http://host.docker.internal:9090"}},
+    "llm": {"provider": "external", "variants": {"api": {"secrets": ["KEY"]}, "mock": {"env": {"U": "http://m:pw@mock.test/v1"}}}}
+  }
+}`
+	s, _ := newService()
+	s.Lists = fakeLists{"shop": list}
+	now := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	s.Now = func() time.Time { return now }
+	dialer := &fakeDialer{up: map[string]bool{"localhost:9090": true}}
+	s.Dialer = dialer
+	stack := func(ctx context.Context) map[string][]ServiceAddress {
+		t.Helper()
+		got, err := s.Stack(ctx, "shop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][]ServiceAddress{}
+		for _, svc := range got.Services {
+			// An address that is away is no reason to say Docker is.
+			if svc.State != "ready" {
+				t.Fatalf("%s state = %q", svc.Name, svc.State)
+			}
+			out[svc.Name] = svc.Addresses
+		}
+		return out
+	}
+	want := func(metrics bool) map[string][]ServiceAddress {
+		return map[string][]ServiceAddress{
+			"pg":      nil,
+			"metrics": {{URL: "http://localhost:9090", Reachable: metrics}},
+			"llm":     {{Variant: "mock", URL: "http://mock.test"}},
+		}
+	}
+
+	// A reader that left tells nothing about an address.
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	stack(gone)
+	dialer.dials = 0
+
+	if got := stack(context.Background()); !reflect.DeepEqual(got, want(true)) {
+		t.Fatalf("addresses = %+v, want %+v", got, want(true))
+	}
+	dialer.up = nil
+	if got := stack(context.Background()); !reflect.DeepEqual(got, want(true)) || dialer.dials != 2 {
+		t.Fatalf("a second read = %+v after %d dials, want the first answer and 2", got, dialer.dials)
+	}
+	now = now.Add(dialTTL)
+	if got := stack(context.Background()); !reflect.DeepEqual(got, want(false)) {
+		t.Fatalf("addresses once it stopped = %+v, want %+v", got, want(false))
 	}
 }

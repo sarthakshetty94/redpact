@@ -77,6 +77,8 @@ type Service struct {
 	Instances Instances
 	// Engine tells whether Docker answers; nil takes it as answering.
 	Engine Engine
+	// Dialer tries external services' addresses; nil lists no addresses.
+	Dialer Dialer
 	// Runs reads run records for the inbox; nil leaves runs out.
 	Runs RunReader
 	// Agents tells which agent Redpact started runs in a checkout; nil
@@ -95,6 +97,9 @@ type Service struct {
 	listsMu    sync.Mutex
 	listsCache []listed
 	listsAt    time.Time
+
+	dialsMu sync.Mutex
+	dials   map[string]dialed
 }
 
 // Agents finds the agent Redpact started that runs in a checkout.

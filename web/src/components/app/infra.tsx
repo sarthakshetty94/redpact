@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type { BaseApp } from "@/api/generated/checkout";
+import type { BaseApp, ServiceAddress } from "@/api/generated/checkout";
 import { AppWindow, Cloud, Container, Database, ExternalLink, SquareTerminal } from "lucide-react";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -87,12 +87,45 @@ function OtherRow({ service, users }: { service: Service; users: string[] }) {
       <Icon aria-hidden="true" className="mt-0.5 size-4 text-muted-foreground" />
       <div className="grid gap-x-4 @lg:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)]">
         <ServiceName>{service.name}</ServiceName>
-        <span className="font-mono text-xs leading-5 wrap-anywhere text-muted-foreground">{definition(service)}</span>
+        <div className="flex min-w-0 flex-col">
+          <span className="font-mono text-xs leading-5 wrap-anywhere text-muted-foreground">{definition(service)}</span>
+          {service.addresses?.map((address) => (
+            <Address key={(address.variant ?? "") + " " + address.url} address={address} />
+          ))}
+        </div>
         {users.length > 0 && (
           <span className="text-xs leading-5 wrap-anywhere text-muted-foreground @lg:text-right">Used by {users.join(", ")}</span>
         )}
       </div>
     </li>
+  );
+}
+
+/** Address is where an external service is and whether it accepted a connection. */
+function Address({ address: { variant, url, reachable } }: { address: ServiceAddress }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 text-xs leading-5">
+      {variant && <span className="text-muted-foreground">{variant}</span>}
+      {/^https?:/.test(url) ? <WebLink url={url} /> : <span className="font-mono break-all">{url}</span>}
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className={"size-2 shrink-0 rounded-full " + (reachable ? "bg-success" : "bg-destructive")} />
+        {reachable ? "Reachable" : "Not reachable"}
+      </span>
+    </div>
+  );
+}
+
+function WebLink({ url }: { url: string }) {
+  return (
+    <a
+      href={localUrl(url)}
+      target="_blank"
+      rel="noreferrer"
+      className="inline-flex items-center gap-1 font-mono text-xs leading-5 break-all underline-offset-2 hover:underline"
+    >
+      {url}
+      <ExternalLink aria-hidden="true" className="size-3 shrink-0" />
+    </a>
   );
 }
 
@@ -210,17 +243,7 @@ export function AppRow({
           </span>
           {state && (
             <span className="flex min-w-0 flex-wrap gap-x-4 @max-3xl:order-last @max-3xl:w-full @3xl:py-1">
-              {state === "running" && app?.url && (
-                <a
-                  href={localUrl(app.url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-mono text-xs leading-5 break-all underline-offset-2 hover:underline"
-                >
-                  {app.url}
-                  <ExternalLink aria-hidden="true" className="size-3 shrink-0" />
-                </a>
-              )}
+              {state === "running" && app?.url && <WebLink url={app.url} />}
               {state !== "stopped" && app?.commit && (
                 <span className="wrap-anywhere text-muted-foreground">
                   {(app.branch ? app.branch + " at " : "") + app.commit.slice(0, 7)}
